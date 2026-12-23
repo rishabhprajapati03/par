@@ -1,16 +1,8 @@
 # Veylo
 
-Private dual-camera calls for up to four people on a single Node server. The default Next.js app works with a link and a reply code. It requires no additional account, database or signaling server.
+Private dual-camera calls for up to ten people on a single Node server. Guests join from a short link once the host accepts them. No account or database is needed. A two-person manual mode works without a signaling server, using a longer link and a reply code.
 
 ## Group calls and short codes
-
-For a Vercel frontend, [connect the signaling service](DEPLOYMENT.md#six-character-codes-on-a-vercel-frontend). Enter a display name before enabling devices. You can join with both camera and microphone off.
-
-Run `npm run dev:ws` locally or `npm run build` followed by `npm run start:ws` on a persistent server. Open http://localhost:3000 locally. Choose **Create room**, enable devices, enter your name and create the room. Share the six-character code or link privately. Guests can use **Join room** and type the code or open the link directly. Each guest previews their devices and requests access. Verify each name before accepting. All approved participants share media with each other.
-
-Use **Invite** to share again, **Sound off** to mute playback and **Hide me** to hide your local preview while still sending video. The host ending the call closes it for everyone.
-
-## Run locally in one-to-one mode
 
 Use Node.js 24 LTS or a compatible newer version with npm.
 
@@ -19,9 +11,28 @@ npm ci
 npm run dev
 ```
 
+For a Vercel frontend, [connect the signaling service](DEPLOYMENT.md#six-character-codes-on-a-vercel-frontend). Enter a display name before enabling devices. You can join with both camera and microphone off.
+
+Wait for **Veylo ready**, then open http://localhost:3000. If port 3000 is busy, run `PORT=3005 npm run dev` and open that port instead. On a persistent server use `npm run build` followed by `npm start`. Choose **Create room**, enable devices, enter your name and create the room. Share the short link or six-character code privately. Guests who open the link only enter a name. They can also use **Join room** and type the code. Each guest previews their devices and requests access. Verify each name before accepting. All approved participants share media with each other.
+
+Use **Invite** to share again, **Sound off** to mute playback and **Hide me** to hide your local preview while still sending video. A window appears for each camera that is on, and only the name when both are off. A microphone icon marks people who are muted.
+
+The room stays open when guests leave, so the same link works again. It closes when the host ends the call for everyone or the time limit is reached. Everyone sees a warning five minutes before the limit.
+
+Everyone sends video directly to everyone else. Quality drops as more people join, and phones may struggle in large calls with both cameras on. Turning off a camera helps everyone.
+
+## Run locally in manual one-to-one mode
+
+```sh
+npm ci
+npm run dev:manual
+```
+
 Open [localhost:3000](http://localhost:3000). For direct deployment follow [the Vercel guide](DEPLOYMENT.md).
 
 ## Make a one-to-one call
+
+These steps apply to manual mode only.
 
 1. Open [Camera test](http://localhost:3000/test), grant access and check both previews. Stop the test. See [compatibility](COMPATIBILITY.md) for phone testing.
 2. The host selects **Create room**, enables preview, enters a name and creates a private room. Copy the link and send it privately to the guest.

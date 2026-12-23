@@ -1,6 +1,6 @@
 # Security and privacy
 
-## Default reply-code mode
+## Manual mode
 
 The invitation fragment and reply code contain compressed SDP, ICE candidates, display names, network addresses and temporary connection details. Compression is reversible. Send both only through a trusted, private channel. Verify the sender before approval. A messaging app, clipboard or browser history can retain the text. The app removes the fragment on mount and does not submit the exchange to a server. Avoid third-party scripts on this origin.
 
@@ -8,7 +8,7 @@ The browser validates packet shape, size, media sections, type and expiry. Repli
 
 The app validates incoming control messages and permits only activity and hangup. Closing the tab or refreshing discards the in-memory connection. A direct network interruption may require a fresh exchange.
 
-## Optional WebSocket mode trust boundaries
+## Rooms mode trust boundaries
 
 Deploy one Node service behind a trusted TLS terminator. The app checks the configured Host, forwarded HTTPS scheme and exact browser Origin for room POSTs and WebSocket upgrades. It trusts proxy headers on the private listener. Never expose that listener directly. Loopback testing is the sole HTTP/WS exception. The proxy must overwrite incoming forwarded headers.
 
@@ -22,10 +22,10 @@ The service holds names, tokens, sockets and rate counters in memory. It transie
 
 WebRTC encrypts media in transit. Participants can independently record what they receive. Direct peers can learn network addresses. STUN and TURN providers see connection metadata. Treat the application origin, signaling operator and TLS proxy as trusted. There is no independent fingerprint verification. Keep request bodies, Authorization, WebSocket frames, invitation fragments and ICE details out of logs and tracing. Do not enable proxy access logs containing user metadata.
 
-## WebSocket mode abuse controls
+## Rooms mode abuse controls
 
 - WSS upgrades require the exact path. Connections must authenticate within eight seconds. The process caps sockets at 4,000 and rooms at 2,000.
-- Per source address, 20 POST requests and 60 upgrades are allowed per minute. A socket may send 120 messages per ten seconds. Fixed windows may affect large shared networks. Apply upstream traffic filtering for volumetric abuse.
+- Per source address, 20 POST requests and 60 upgrades are allowed per minute. A socket may send 600 messages per ten seconds, because a joining member negotiates with up to nine others at once. Fixed windows may affect large shared networks. Apply upstream traffic filtering for volumetric abuse.
 - The server rejects binary frames, oversized payloads above 64 KiB, unexpected fields, unsupported actions and malformed envelopes. Zod validates both directions. The browser WebRTC engine parses SDP and ICE semantics. Slow peers with large buffered writes are terminated.
 - Response headers include nonce-based script CSP, frame denial, no-referrer, HSTS, MIME protection and camera/microphone permissions limited to the same origin.
 - Use a high-entropy TURN shared key. Replace compromised keys and restart the app to invalidate room credentials. Existing relay allocations may outlive a room. Keep dependencies patched and rerun npm audit --omit=dev.

@@ -14,7 +14,7 @@ import { Call } from "@/components/Call";
 import { Session, parseInvite } from "@/lib/session";
 import { ArrowRight } from "lucide-react";
 
-import { Invite } from "./Invite";
+import { Invite, JoinRequest } from "./Invite";
 export default function Room({
   signalOrigin,
   stun,
@@ -53,12 +53,29 @@ export default function Room({
       });
     }
     const leave = () => s.end();
+    // Opening a link in this tab only changes the fragment, so load it afresh.
+    // During a call, drop it from the address instead of leaving.
+    const open = () => {
+      if (!location.hash) return;
+      if (s.phase === "done" || s.phase === "preview") location.reload();
+      else history.replaceState(null, "", "/call");
+    };
+    window.addEventListener("hashchange", open);
     window.addEventListener("pagehide", leave);
     return () => {
+      window.removeEventListener("hashchange", open);
       window.removeEventListener("pagehide", leave);
       s.dispose();
     };
   }, [s, manual]);
+  const live = s.phase === "waiting" || s.phase === "call";
+  useEffect(() => {
+    if (!live) return;
+    // A refresh or a closed tab ends the session, so ask first.
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [live]);
   const host = mode === "create";
   const nameField = (
     <label className="block mx-auto my-4 max-w-sm text-left font-semibold">
@@ -151,7 +168,12 @@ export default function Room({
               (s instanceof ManualSession ? (
                 <Exchange session={s} />
               ) : (
-                host && <Invite session={s} />
+                host && (
+                  <>
+                    <JoinRequest session={s} />
+                    <Invite session={s} />
+                  </>
+                )
               ))}
             {s.phase === "preview" ? (
               <>

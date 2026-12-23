@@ -1,4 +1,5 @@
 import { randomBytes, createHmac } from "node:crypto";
+import { maxPeople } from "./protocol";
 import type { ClientMessage, Credentials, ServerMessage } from "./protocol";
 const key = () => randomBytes(24).toString("hex");
 export interface Channel {
@@ -95,10 +96,9 @@ export class Rooms {
       other.channel?.send({ type: "departed", epoch });
     }
   }
-  private removeGuest(id: string, r: Room, g: Member) {
+  private removeGuest(r: Room, g: Member) {
     this.drop(g, g.approved ? "ended" : "declined");
     r.guests.delete(g.session);
-    if (g.approved && !r.guests.size) return this.finish(id, r);
     this.unlink(r, g);
     this.pending(r);
   }
@@ -106,6 +106,7 @@ export class Rooms {
   private connect(r: Room, m: Member) {
     this.unlink(r, m);
     if (!m.channel) return;
+    const remaining = Math.max(0, Math.ceil((r.expires - Date.now()) / 1000));
     let paired = false;
     for (const other of [r.host, ...r.guests.values()]) {
       if (!other?.approved || !other.channel || other === m) continue;
@@ -118,6 +119,7 @@ export class Rooms {
         polite: false,
         name: m.name,
         iceServers: ice(r.expires),
+        remaining,
       });
       m.channel.send({
         type: "start",
@@ -125,6 +127,7 @@ export class Rooms {
         polite: true,
         name: other.name,
         iceServers: ice(r.expires),
+        remaining,
       });
     }
     if (!paired && m !== r.host) m.channel.send({ type: "offline" });
@@ -135,7 +138,7 @@ export class Rooms {
       return true;
     }
     for (const g of r.guests.values())
-      if (now >= g.until) this.removeGuest(id, r, g);
+      if (now >= g.until) this.removeGuest(r, g);
     return !this.rooms.has(id);
   }
   sweep(now = Date.now()) {
@@ -162,7 +165,7 @@ export class Rooms {
     if (token === r.hostToken && session === r.host?.session)
       this.finish(id, r);
     const g = r.guests.get(session);
-    if (token === "guest" && g) this.removeGuest(id, r, g);
+    if (token === "guest" && g) this.removeGuest(r, g);
   }
   handle(ch: Channel, msg: ClientMessage) {
     const deny = () => {
@@ -177,11 +180,12 @@ export class Rooms {
 
       if (!host && (msg.token !== "guest" || !r.host)) return deny();
       const old = host ? r.host : r.guests.get(msg.session);
-      if (
-        (old && old.session !== msg.session) ||
-        (!host && !old && r.guests.size >= 3)
-      )
-        return deny();
+      if (old && old.session !== msg.session) return deny();
+      if (!host && !old && r.guests.size >= maxPeople - 1) {
+        ch.send({ type: "full" });
+        ch.close();
+        return;
+      }
       if (old?.channel) {
         this.members.delete(old.channel);
         old.channel.close();
@@ -210,14 +214,14 @@ export class Rooms {
     const host = r.host === member;
     if (msg.type === "leave") {
       if (host) this.finish(id, r);
-      else this.removeGuest(id, r, member);
+      else this.removeGuest(r, member);
     } else if (msg.type === "decision") {
       if (!host) return deny();
       const guest = [...r.guests.values()].find(
         (g) => !g.approved && g.channel,
       );
       if (!guest || guest.request !== msg.request) return;
-      if (!msg.allow) return this.removeGuest(id, r, guest);
+      if (!msg.allow) return this.removeGuest(r, guest);
       guest.approved = true;
       this.connect(r, guest);
       this.pending(r);

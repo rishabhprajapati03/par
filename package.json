@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --webpack",
-    "start": "next start",
+    "dev": "tsx server.ts",
+    "start": "NODE_ENV=production tsx server.ts",
+    "dev:manual": "next dev --webpack",
+    "start:manual": "next start",
     "dev:ws": "tsx server.ts",
     "start:ws": "NODE_ENV=production tsx server.ts",
     "build": "next build --webpack",

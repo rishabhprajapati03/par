@@ -17,6 +17,7 @@ export function parseInvite(value: string, manual = false) {
       return url.hash.slice(1);
   } catch {}
 }
+const unreachable = "Can’t connect";
 type Participant = { peer: Peer; name: string; remote: Tracks; status: string };
 export class Session {
   phase: "preview" | "connecting" | "waiting" | "call" | "done" = "preview";
@@ -39,6 +40,14 @@ export class Session {
           ]
         : [];
   }
+  // One unreachable person must not hide that the rest of the call works.
+  private summarize() {
+    if (this.offline || this.socket?.readyState !== WebSocket.OPEN) return;
+    this.status =
+      [...this.participants.values()].find(
+        (p) => p.status !== "Connected" && p.status !== unreachable,
+      )?.status ?? "Connected";
+  }
   private resetPeers() {
     for (const p of this.participants.values()) p.peer.close();
     this.participants.clear();
@@ -52,6 +61,7 @@ export class Session {
   request?: string;
   other = "";
   started = 0;
+  closes = 0;
   private socket?: WebSocket;
   private auth?: Extract<ClientMessage, { type: "auth" }>;
   private retry?: ReturnType<typeof setTimeout>;
@@ -147,6 +157,8 @@ export class Session {
         return this.end(
           "Room unavailable. Check the invitation with your host.",
         );
+      case "full":
+        return this.end("This room is full. Ask your host to make space.");
       case "declined":
         return this.end("The host declined your request.");
       case "ended":
@@ -168,12 +180,18 @@ export class Session {
         this.participants.delete(m.epoch);
         this.peer = this.participants.values().next().value?.peer;
         this.offline = false;
-        this.status = this.peer ? "Connected" : "Reconnecting";
-        if (!this.peer) this.phase = "waiting";
+        if (this.peer) this.summarize();
+        else {
+          // The room stays open, so the same link still works.
+          this.status = "Reconnecting";
+          this.phase = "waiting";
+          this.started = 0;
+        }
         break;
       case "start": {
         this.offline = false;
         this.phase = "call";
+        this.closes = Date.now() + m.remaining * 1000;
         const participant: Participant = {
           name: m.name,
           remote: {},
@@ -190,23 +208,25 @@ export class Session {
             },
             (state) => {
               const current = this.participants.get(m.epoch);
-              if (
-                !current ||
-                this.offline ||
-                this.socket?.readyState !== WebSocket.OPEN
-              )
-                return;
+              if (!current) return;
               current.status = state;
-              if (state === "Connected" && !this.started)
-                this.started = Date.now();
-              this.status =
-                [...this.participants.values()].find(
-                  (p) => p.status !== "Connected",
-                )?.status ?? "Connected";
+              if (state === "Connected") {
+                this.failures = 0;
+                this.started ||= Date.now();
+              }
+              this.summarize();
               this.change();
             },
             () => {
-              if (++this.failures > 2)
+              const others = [...this.participants.values()].some(
+                (p) => p !== participant && p.status === "Connected",
+              );
+              if (others) {
+                // Reconnecting would interrupt everyone who is connected.
+                participant.status = unreachable;
+                this.summarize();
+                this.change();
+              } else if (++this.failures > 2)
                 this.end("Media connection failed. Try a different network.");
               else this.socket?.close();
             },
