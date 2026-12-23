@@ -357,11 +357,35 @@ a.btn:not(.alt):hover {
   background: #123;
 }
 .feeds {
-  display: grid;
-  grid-template: repeat(2, 1fr) / repeat(2, 1fr);
-  gap: 10px;
+  --cols: 1;
+  --rows: 1;
+  --gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  place-content: center;
+  gap: var(--gap);
   flex: 1;
   min-height: 0;
+}
+/* Rows wrap and centre, so an incomplete last row stays balanced. */
+.feeds .tile {
+  width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols) - 0.1px);
+  height: calc((100% - (var(--rows) - 1) * var(--gap)) / var(--rows) - 0.1px);
+  container: feed / size;
+}
+.feeds .name small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+.feeds .name {
+  max-width: 100%;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: clamp(16px, 2.4vw, 28px);
+  font-weight: 700;
 }
 .feeds video {
   object-fit: contain;
@@ -411,7 +435,9 @@ a.btn:not(.alt):hover {
   .call {
     padding: 0 6px;
   }
-  .feeds,
+  .feeds {
+    --gap: 5px;
+  }
   .controls {
     gap: 5px;
   }
@@ -452,31 +478,173 @@ a.btn:not(.alt):hover {
 .controls {
   padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
-.feeds.tiles-2 {
-  grid-template-rows: 1fr;
+.knock {
+  margin: 16px auto;
+  padding: 16px;
+  max-width: 420px;
+  text-align: center;
 }
-.feeds.tiles-6 {
-  grid-template-columns: repeat(3, 1fr);
+/* During a call the prompt floats, so the host can still see everyone. */
+.call .knock {
+  position: fixed;
+  top: 58px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  z-index: 40;
+  width: min(94%, 360px);
+  box-shadow: 0 8px 40px #000a;
 }
-.feeds.tiles-8 {
-  grid-template-columns: repeat(4, 1fr);
+.closing {
+  margin-bottom: 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #5a4310;
+  text-align: center;
+  font-size: 14px;
 }
-.feeds.focused {
-  grid-template: 1fr / 1fr;
+.muted {
+  display: inline;
+  color: #ff99ab;
+}
+.name .muted {
+  margin-left: 8px;
+}
+.tiles-2 {
+  --cols: 2;
+}
+.tiles-3,
+.tiles-4 {
+  --cols: 2;
+  --rows: 2;
+}
+.tiles-5,
+.tiles-6 {
+  --cols: 3;
+  --rows: 2;
+}
+.tiles-7,
+.tiles-8,
+.tiles-9 {
+  --cols: 3;
+  --rows: 3;
+}
+.tiles-10,
+.tiles-11,
+.tiles-12 {
+  --cols: 4;
+  --rows: 3;
+}
+.tiles-13,
+.tiles-14,
+.tiles-15,
+.tiles-16 {
+  --cols: 4;
+  --rows: 4;
+}
+.tiles-17,
+.tiles-18,
+.tiles-19,
+.tiles-20 {
+  --cols: 5;
+  --rows: 4;
 }
 .focused .tile:not(:first-child) {
   display: none;
 }
 @media (orientation: portrait) {
-  .feeds.tiles-2:not(.focused) {
-    grid-template: repeat(2, 1fr) / 1fr;
+  .tiles-2 {
+    --cols: 1;
+    --rows: 2;
   }
-  .feeds.tiles-6:not(.focused) {
-    grid-template: repeat(3, 1fr) / repeat(2, 1fr);
+  .tiles-3 {
+    --cols: 1;
+    --rows: 3;
   }
-  .feeds.tiles-8:not(.focused) {
-    grid-template: repeat(4, 1fr) / repeat(2, 1fr);
+  .tiles-5,
+  .tiles-6 {
+    --cols: 2;
+    --rows: 3;
   }
+  .tiles-7,
+  .tiles-8 {
+    --cols: 2;
+    --rows: 4;
+  }
+  .tiles-9,
+  .tiles-10 {
+    --cols: 2;
+    --rows: 5;
+  }
+  .tiles-11,
+  .tiles-12 {
+    --cols: 3;
+    --rows: 4;
+  }
+  .tiles-13,
+  .tiles-14,
+  .tiles-15 {
+    --cols: 3;
+    --rows: 5;
+  }
+  .tiles-16,
+  .tiles-17,
+  .tiles-18 {
+    --cols: 3;
+    --rows: 6;
+  }
+  .tiles-19,
+  .tiles-20 {
+    --cols: 3;
+    --rows: 7;
+  }
+}
+/* A phone on its side is wide and short, so use fewer rows. */
+@media (orientation: landscape) and (max-height: 580px) {
+  .tiles-3 {
+    --cols: 3;
+    --rows: 1;
+  }
+  .tiles-7,
+  .tiles-8 {
+    --cols: 4;
+    --rows: 2;
+  }
+  .tiles-9,
+  .tiles-10 {
+    --cols: 5;
+    --rows: 2;
+  }
+  .tiles-11,
+  .tiles-12,
+  .tiles-13,
+  .tiles-14,
+  .tiles-15 {
+    --cols: 5;
+    --rows: 3;
+  }
+  .tiles-16,
+  .tiles-17,
+  .tiles-18 {
+    --cols: 6;
+    --rows: 3;
+  }
+  .tiles-19,
+  .tiles-20 {
+    --cols: 7;
+    --rows: 3;
+  }
+}
+/* Small windows only have room for the name. Focus one for its controls. */
+@container feed (max-width: 140px) or (max-height: 110px) {
+  .feeds .round,
+  .feeds .tile > span.chip {
+    display: none;
+  }
+}
+.feeds.focused {
+  --cols: 1;
+  --rows: 1;
 }
 @media (max-width: 1000px) {
   .controls .btn {

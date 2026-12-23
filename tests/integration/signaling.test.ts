@@ -1,6 +1,7 @@
 import { expect, it, afterEach } from "vitest";
 import { WebSocket } from "ws";
 import { once } from "node:events";
+import { maxPeople } from "../../lib/protocol";
 import type { Credentials, ServerMessage } from "../../lib/protocol";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:3100";
 const url = origin.replace("http", "ws") + "/signal";
@@ -125,7 +126,7 @@ it("applies nonces, origin protections and a socket message budget", async () =>
   const s = await connect();
   await auth(s, room, host);
   const closed = once(s, "close");
-  for (let n = 0; n < 125; n++)
+  for (let n = 0; n < 60 * maxPeople + 5; n++)
     write(s, { type: "decision", request: "0".repeat(48), allow: false });
   expect((await closed)[0]).toBe(1008);
 });

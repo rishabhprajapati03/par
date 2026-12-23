@@ -1,9 +1,9 @@
 import { publicOrigin, signalingOrigin } from "./lib/signaling-config";
 import next from "next";
-import { createServer, IncomingMessage } from "node:http";
+import { createServer, get, IncomingMessage } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { Rooms, Channel } from "./lib/rooms";
-import { message } from "./lib/protocol";
+import { maxPeople, message } from "./lib/protocol";
 
 process.env.PARALLAX_WS = "1";
 const dev = process.env.NODE_ENV !== "production";
@@ -92,6 +92,8 @@ const ws = new WebSocketServer({
   maxPayload: 65536,
   perMessageDeflate: false,
 });
+// A joining member negotiates with everyone at once, so allow for each peer.
+const messageLimit = 60 * maxPeople;
 const silent = new Set<WebSocket>();
 server.on("upgrade", (req, socket, head) => {
   if (!secure(req) || req.headers.origin !== origin) return socket.destroy();
@@ -127,7 +129,7 @@ server.on("upgrade", (req, socket, head) => {
         end = Date.now() + 10000;
         n = 0;
       }
-      if (binary || ++n > 120) return s.close(1008);
+      if (binary || ++n > messageLimit) return s.close(1008);
       try {
         const parsed = message.safeParse(JSON.parse(raw.toString()));
         if (!parsed.success) return s.close(1008);
@@ -152,6 +154,22 @@ setInterval(() => {
     }
   }
 }, 10000).unref();
-server.listen(port, hostname, () =>
-  console.log("Veylo ready at " + url.origin),
-);
+// Compiling a route on demand reloads open pages in development, which would
+// close a live room. Compile every route before reporting ready.
+async function compileRoutes() {
+  const headers = {
+    host: url.host,
+    origin,
+    "x-forwarded-proto": url.protocol.slice(0, -1),
+  };
+  for (const path of ["/", "/test", "/call", "/api/rooms", "/api/leave"])
+    await new Promise<void>((resolve, reject) => {
+      get({ hostname, port, path, headers }, (res) => {
+        res.resume().on("end", resolve);
+      }).on("error", reject);
+    });
+}
+server.listen(port, hostname, async () => {
+  if (dev) await compileRoutes();
+  console.log("Veylo ready at " + url.origin);
+});

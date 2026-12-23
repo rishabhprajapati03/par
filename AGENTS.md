@@ -18,6 +18,6 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 # Parallax development
 
-Use npm and strict TypeScript. Format with npm run format and check with npm run format:check. Read ARCHITECTURE.md before changing signaling. Use npm run dev for the default Vercel-compatible link and reply-code mode. Use npm run dev:ws for optional automatic rooms, keeping their registry in one process and credentials in memory. Avoid logging SDP, candidates, invitations, names or tokens. Never record media or persist room details.
+Use npm and strict TypeScript. Format with npm run format and check with npm run format:check. Read ARCHITECTURE.md before changing signaling. Use npm run dev for the default rooms mode, keeping its registry in one process and credentials in memory. Use npm run dev:manual for the Vercel-compatible link and reply-code mode. Avoid logging SDP, candidates, invitations, names or tokens. Never record media or persist room details.
 
 Update lib/protocol.ts for both directions before extending the signaling protocol. Keep transceiver order stable and guard late permission results. Add regression tests for new room states and media transitions. Follow TESTING.md to run type checking, lint, both Vitest suites, the production build and Playwright. Report real-device results separately from simulated capture.

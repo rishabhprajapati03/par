@@ -2,6 +2,8 @@ const config = {
   poweredByHeader: false,
   devIndicators: false,
   experimental: { cpus: 2 },
+  // Development only. Recompiling an evicted route reloads pages mid-call.
+  onDemandEntries: { maxInactiveAge: 24 * 60 * 60 * 1000 },
   async headers() {
     return [
       {
