@@ -1,0 +1,131 @@
+import { it, expect, vi } from "vitest";
+import { Capture } from "../../lib/media";
+it("stops a permission result that resolves after leaving", async () => {
+  const stop = vi.fn();
+  const pending = Promise.withResolvers<MediaStream>();
+  vi.stubGlobal("navigator", {
+    mediaDevices: { getUserMedia: () => pending.promise },
+  });
+  try {
+    const media = new Capture(() => {});
+    const starting = media.start();
+    media.stop();
+    pending.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+    await starting;
+    expect(stop).toHaveBeenCalledOnce();
+    expect(media.tracks).toEqual({});
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+function cameraPair() {
+  function track(id: string) {
+    return {
+      label: id,
+      readyState: "live",
+      muted: false,
+      stop: vi.fn(),
+      getSettings: () => ({ deviceId: id }),
+      applyConstraints: vi
+        .fn<(options: MediaTrackConstraints) => Promise<void>>()
+        .mockResolvedValue(undefined),
+    };
+  }
+  const front = track("front"),
+    rear = track("rear"),
+    mic = track("mic");
+  const stream = (video: typeof front) =>
+    ({
+      getTracks: () => [video],
+      getVideoTracks: () => [video],
+      getAudioTracks: () => [mic],
+    }) as unknown as MediaStream;
+  const get = vi
+    .fn<(options: MediaStreamConstraints) => Promise<MediaStream>>()
+    .mockResolvedValueOnce(stream(front));
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia: get,
+      enumerateDevices: async () =>
+        ["front", "rear"].map((deviceId) => ({
+          deviceId,
+          label: deviceId,
+          kind: "videoinput",
+        })),
+    },
+  });
+  return { media: new Capture(() => {}), front, rear, mic, get, stream };
+}
+it.each([480, 360, 0])(
+  "retries both cameras down to %i and keeps the microphone",
+  async (limit) => {
+    const { media, front, rear, mic, get, stream } = cameraPair();
+    try {
+      get.mockImplementation(async ({ video }) => {
+        const height = (
+          (video as MediaTrackConstraints).height as ConstrainULongRange
+        ).ideal!;
+        if (height > limit) throw new DOMException("Busy", "NotReadableError");
+        return stream(rear);
+      });
+      await media.start();
+      const targets = [
+        [720, 30],
+        [480, 24],
+        [360, 15],
+      ]
+        .slice(0, limit === 480 ? 2 : 3)
+        .map(([height, rate]) => ({
+          height: { ideal: height },
+          frameRate: { ideal: rate, max: rate },
+        }));
+      expect(get.mock.calls.slice(1).map(([c]) => c.video)).toMatchObject(
+        targets,
+      );
+      expect(front.applyConstraints.mock.calls.map(([c]) => c)).toMatchObject(
+        targets.slice(1),
+      );
+      expect(media.tracks.front).toBe(front);
+      expect(media.tracks.mic).toBe(mic);
+      expect(mic.stop).not.toHaveBeenCalled();
+      expect(media.single).toBe(limit === 0);
+      expect(media.tracks.rear).toBe(limit ? rear : undefined);
+    } finally {
+      media.stop();
+      vi.unstubAllGlobals();
+    }
+  },
+);
+it("does not retry a denied second camera", async () => {
+  const { media, get } = cameraPair();
+  try {
+    get.mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+    await media.start();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(media.single).toBe(true);
+  } finally {
+    media.stop();
+    vi.unstubAllGlobals();
+  }
+});
+it("stops a late second camera when the user leaves during a retry", async () => {
+  const { media, rear, get, stream } = cameraPair();
+  const pending = Promise.withResolvers<MediaStream>();
+  try {
+    get
+      .mockRejectedValueOnce(new Error("Busy"))
+      .mockReturnValueOnce(pending.promise);
+    const starting = media.start();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    media.stop();
+    pending.resolve(stream(rear));
+    await starting;
+    expect(rear.stop).toHaveBeenCalledOnce();
+    expect(media.tracks).toEqual({});
+    expect(get).toHaveBeenCalledTimes(3);
+  } finally {
+    media.stop();
+    vi.unstubAllGlobals();
+  }
+});
