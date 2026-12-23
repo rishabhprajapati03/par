@@ -1,6 +1,6 @@
 import { it, expect, vi } from "vitest";
 import { Rooms } from "../../lib/rooms";
-import { message, ServerMessage } from "../../lib/protocol";
+import { maxPeople, message, ServerMessage } from "../../lib/protocol";
 import { budget } from "../../lib/quality";
 function setup() {
   const rooms = new Rooms(60000, 10000);
@@ -29,16 +29,19 @@ it("rejects invalid and oversized signaling fields", () => {
   ])
     expect(message.safeParse(payload).success).toBe(false);
 });
-it("queues three guests, rejects stale approval, expires disconnected members", () => {
+it("queues guests up to the limit, rejects stale approval, expires disconnected members", () => {
   const { a, rooms, join, room } = setup();
   const b = join();
   const request = Array.from(rooms.rooms.get(room)!.guests.values())[0].request;
   expect(join("b".repeat(48)).close).toHaveBeenCalled();
-  const c = join(undefined, "c".repeat(48)),
-    d = join(undefined, "d".repeat(48));
-  expect(join(undefined, "e".repeat(48)).close).toHaveBeenCalled();
-  rooms.handle(c, { type: "leave" });
-  rooms.handle(d, { type: "leave" });
+  const others = Array.from({ length: maxPeople - 2 }, (_, n) =>
+    join(undefined, String(n).repeat(48)),
+  );
+  for (const guest of others) expect(guest.close).not.toHaveBeenCalled();
+  const extra = join(undefined, "e".repeat(48));
+  expect(extra.send).toHaveBeenCalledWith({ type: "full" });
+  expect(extra.close).toHaveBeenCalled();
+  for (const guest of others) rooms.handle(guest, { type: "leave" });
   rooms.handle(a, { type: "decision", request, allow: false });
   expect(b.send).toHaveBeenCalledWith({ type: "declined" });
   const next = join();
@@ -88,6 +91,54 @@ it("reserves headroom, divides paired video and responds to loss", () => {
   expect(budget("Auto", 1, stats)).toBe(1600);
   expect(budget("360", 1, stats)).toBe(550);
   expect(budget("Auto", 2, { ...stats, loss: 9 })).toBeLessThan(800);
+});
+it("stays open for the same link after the last guest leaves", () => {
+  const { rooms, room, a, join } = setup();
+  const admit = () => {
+    const guest = join();
+    const [{ request }] = rooms.rooms.get(room)!.guests.values();
+    rooms.handle(a, { type: "decision", request, allow: true });
+    return guest;
+  };
+  const first = admit();
+  const start = first.send.mock.calls
+    .map(([m]) => m)
+    .find((m) => m.type === "start")!;
+  expect(start.remaining).toBeGreaterThan(50);
+  expect(start.remaining).toBeLessThanOrEqual(60);
+  rooms.handle(first, { type: "leave" });
+  expect(rooms.rooms.has(room)).toBe(true);
+  expect(a.close).not.toHaveBeenCalled();
+  expect(a.send).toHaveBeenLastCalledWith({ type: "waiting" });
+  expect(admit().send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "start" }),
+  );
+  rooms.handle(a, { type: "leave" });
+  expect(rooms.rooms.has(room)).toBe(false);
+});
+it("shares one upload total between every connection", () => {
+  const stats = {
+    up: 0,
+    down: 0,
+    rtt: 60,
+    loss: 0,
+    jitter: 3,
+    dropped: 0,
+    video: [],
+  };
+  // Two people keep full quality at every setting.
+  for (const [quality, limit] of [
+    ["Auto", 2200],
+    ["360", 550],
+    ["1080", 4000],
+  ] as const)
+    expect(budget(quality, 2, stats, 1)).toBe(limit);
+  for (let connections = 2; connections < maxPeople; connections++)
+    for (const cameras of [1, 2])
+      expect(
+        budget("Auto", cameras, stats, connections) * cameras * connections,
+      ).toBeLessThanOrEqual(6000);
+  expect(budget("Auto", 2, stats, maxPeople - 1)).toBe(333);
 });
 it("rejects guest approval and cannot resume expired sessions", () => {
   const { rooms, join, room } = setup();

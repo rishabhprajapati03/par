@@ -9,8 +9,20 @@ export type Metrics = {
   dropped: number;
   video: string[];
 };
-export function budget(q: Quality, count: number, stats: Metrics) {
-  const ceiling = { Auto: 2200, 360: 550, 480: 950, 720: 2200, 1080: 4000 }[q];
+// Every connection sends its own copy, so all of them share one upload total.
+// It never limits a call between two people.
+const total = 6000;
+export function budget(
+  q: Quality,
+  count: number,
+  stats: Metrics,
+  connections = 1,
+) {
+  const limit = { Auto: 2200, 360: 550, 480: 950, 720: 2200, 1080: 4000 }[q];
+  const ceiling = Math.min(
+    limit,
+    Math.max(total, limit * 2) / (Math.max(count, 1) * connections),
+  );
   const available = stats.available ?? (ceiling * count + 100) / 0.85;
   const share = (available * 0.85 - 100) / Math.max(count, 1);
   return Math.max(
@@ -30,7 +42,8 @@ export class Monitor {
   };
   private last = 0;
   private cap = 0;
-  async sample(pc: RTCPeerConnection, quality: Quality) {
+  private connections = 1;
+  async sample(pc: RTCPeerConnection, quality: Quality, connections = 1) {
     const report = await pc.getStats();
     const metrics: Metrics = {
       up: 0,
@@ -103,7 +116,10 @@ export class Monitor {
     }
     this.previous = now;
     const video = pc.getSenders().filter((s) => s.track?.kind === "video");
-    const target = budget(quality, video.length, metrics);
+    const target = budget(quality, video.length, metrics, connections);
+    // Apply a new share as soon as someone joins or leaves.
+    if (connections !== this.connections) this.cap = 0;
+    this.connections = connections;
     if (
       video.length &&
       (!this.cap ||
@@ -122,7 +138,7 @@ export class Monitor {
         );
         Object.assign(params.encodings[0], {
           maxBitrate: target * 1000,
-          maxFramerate: target < 300 ? 12 : 30,
+          maxFramerate: target < 300 ? 12 : target < 400 ? 15 : 30,
           scaleResolutionDownBy: Math.max(1, height / maxHeight),
         });
         await sender.setParameters(params).catch(() => {

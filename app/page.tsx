@@ -1,3 +1,4 @@
+import { maxPeople } from "@/lib/protocol";
 import { signalingOrigin } from "@/lib/signaling-config";
 import {
   Video,
@@ -55,7 +56,7 @@ export default function Home() {
             </h1>
             <p className="sub">
               {group
-                ? "Invite up to three guests with a six-character code. Share both camera views in one private call."
+                ? `Invite up to ${maxPeople - 1} guests with a short link. Share both camera views in one private call.`
                 : "Share your face and what you see with both cameras live in one private call."}
             </p>
             <div className="flex gap-3 mt-8 actions">

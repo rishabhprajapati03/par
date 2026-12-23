@@ -1,4 +1,6 @@
 import { z } from "zod";
+// Everyone sends media to everyone else, so each extra person adds load for all.
+export const maxPeople = 10;
 const key = z.string().regex(/^[a-f0-9]{48}$/);
 const base = { epoch: z.number().int().positive() };
 const description = z.strictObject({
@@ -62,10 +64,12 @@ export const serverMessage = z.discriminatedUnion("type", [
     polite: z.boolean(),
     name: z.string().max(40),
     iceServers: z.array(ice).max(2),
+    // Seconds until the room closes, so device clocks do not matter.
+    remaining: z.number().int().nonnegative(),
   }),
   z.strictObject({ type: z.literal("departed"), ...base }),
   z.strictObject({
-    type: z.enum(["unavailable", "ended", "declined", "offline"]),
+    type: z.enum(["unavailable", "full", "ended", "declined", "offline"]),
   }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessage>;
