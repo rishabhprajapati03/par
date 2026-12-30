@@ -17,11 +17,19 @@ const activity = z.strictObject({
   front: z.boolean(),
   rear: z.boolean(),
   mic: z.boolean(),
+  hand: z.boolean().optional(),
 });
+export const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+export type Emoji = (typeof emojis)[number];
 const signals = [
   z.strictObject({ type: z.literal("description"), ...base, description }),
   z.strictObject({ type: z.literal("candidate"), ...base, candidate }),
   z.strictObject({ type: z.literal("activity"), ...base, activity }),
+  z.strictObject({
+    type: z.literal("reaction"),
+    ...base,
+    emoji: z.enum(emojis),
+  }),
 ] as const;
 export const message = z.discriminatedUnion("type", [
   z.strictObject({
@@ -42,10 +50,17 @@ export const message = z.discriminatedUnion("type", [
     request: key,
   }),
   z.strictObject({ type: z.literal("leave") }),
+  // Traffic that stops an idle host from sleeping. The server ignores it.
+  z.strictObject({ type: z.literal("alive") }),
+  // The host removes the guest on the other end of this pair.
+  z.strictObject({ type: z.literal("remove"), ...base }),
   ...signals,
 ]);
 export type ClientMessage = z.infer<typeof message>;
-export type Signal = Extract<ClientMessage, { epoch: number }>;
+export type Signal = Exclude<
+  Extract<ClientMessage, { epoch: number }>,
+  { type: "remove" }
+>;
 const ice = z.strictObject({
   urls: z.array(z.string().max(512)).max(16),
   username: z.string().max(128).optional(),
@@ -69,7 +84,14 @@ export const serverMessage = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("departed"), ...base }),
   z.strictObject({
-    type: z.enum(["unavailable", "full", "ended", "declined", "offline"]),
+    type: z.enum([
+      "unavailable",
+      "full",
+      "removed",
+      "ended",
+      "declined",
+      "offline",
+    ]),
   }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessage>;

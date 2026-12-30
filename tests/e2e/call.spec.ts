@@ -89,7 +89,10 @@ test("approval, dual media negotiation, controls, interruption and teardown", as
   await expect(guest.locator("video")).toHaveCount(4);
   await guest.getByLabel("Focus layout").click();
   await guest.getByLabel("Grid layout").click();
+  await guest.getByText("More", { exact: true }).click();
   await guest.getByLabel("Video quality").selectOption("360");
+  await guest.keyboard.press("Escape");
+  await expect(guest.locator(".sheet")).toHaveCount(0);
   await guest.evaluate(() =>
     (window as unknown as Window & { drop: () => void }).drop(),
   );
@@ -261,6 +264,7 @@ test("four callers join by code and link, mute, hide self and leave independentl
     await expect(tab.locator("audio")).toHaveCount(3);
     await expect(tab.getByText("Connected", { exact: true })).toBeVisible();
   }
+  await first.getByText("More", { exact: true }).click();
   await first.getByText("Hide me").click();
   await expect(first.locator("video")).toHaveCount(6);
   await first.getByText("Sound on").click();
@@ -397,11 +401,11 @@ test("shows a window per active camera and only the name when both are off", asy
 
   // Closing the focused window returns to the grid, and it stays there.
   await guest.getByLabel("Focus Host · rear").click();
-  await expect(guest.locator(".tile:visible")).toHaveCount(1);
+  await expect(guest.locator(".feeds .tile:visible")).toHaveCount(1);
   await page.getByText("Rear on").click();
-  await expect(guest.locator(".tile:visible")).toHaveCount(3);
+  await expect(guest.getByLabel("Focus layout")).toBeVisible();
   await page.getByText("Rear off").click();
-  await expect(guest.locator(".tile:visible")).toHaveCount(4);
+  await expect(guest.locator(".feeds .tile:visible")).toHaveCount(2);
 
   // With every camera off there is nothing to focus.
   for (const tab of [page, guest]) {
@@ -414,6 +418,7 @@ test("shows a window per active camera and only the name when both are off", asy
     await expect(tab.getByLabel("Focus layout")).toBeDisabled();
     await expect(tab.locator("audio")).toHaveCount(1);
   }
+  await page.getByText("More", { exact: true }).click();
   await page.getByText("Hide me").click();
   await expect(page.locator(".tile")).toHaveCount(1);
   await page.getByText("Show me").click();
@@ -563,5 +568,121 @@ test("shares the link, chimes, stays awake, warns before closing and confirms le
   await expect(guest.getByText("This room has closed.")).toBeVisible();
   expect(await leaving()).toBe(false);
   await expect.poll(held).toBe(0);
+  await guest.close();
+});
+
+test("wakes the server on every page and waits while it starts", async ({
+  page,
+}) => {
+  for (const path of ["/", "/test", "/call#join"]) {
+    const wake = page.waitForResponse((r) => r.url().endsWith("/wake"));
+    await page.goto(path);
+    await wake;
+  }
+  let attempts = 0;
+  await page.route("**/api/rooms", (route) =>
+    ++attempts < 3 ? route.abort() : route.continue(),
+  );
+  await page.goto("/");
+  await page.getByText("Create room").click();
+  await page.getByPlaceholder("Your display name").fill("Host");
+  await page.getByText("Create private room").click();
+  await expect(page.getByText(/Starting the server/)).toBeVisible();
+  await expect(page.getByText("Your room is ready")).toBeVisible();
+  await expect(page.getByText(/Starting the server/)).toHaveCount(0);
+});
+
+test("raises a hand, reacts, shows who speaks and lets the host remove a guest", async ({
+  page,
+  browser,
+}) => {
+  await prepare(page, "Host", "/call#create");
+  const link = await page.getByLabel("Invitation link").inputValue();
+  const guest = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    }),
+    late = await browser.newPage();
+  await prepare(guest, "Guest", link);
+  await page.getByText("Accept call").click();
+  await expect(guest.getByText("Connected", { exact: true })).toBeVisible();
+  // The simulated microphone beeps, which counts as speaking.
+  await expect(page.locator(".feeds .speaking").first()).toBeVisible();
+
+  await guest.getByText("More", { exact: true }).click();
+  await guest.getByText("Raise hand").click();
+  await expect(page.locator(".feeds .tile", { hasText: "✋" })).toHaveCount(2);
+  await guest.getByLabel("React 👍").click();
+  // Check both screens together, because reactions soon disappear.
+  await Promise.all(
+    (
+      [
+        [page, "Guest"],
+        [guest, "You"],
+      ] as const
+    ).map(async ([tab, name]) => {
+      const reaction = tab.locator(".reactions p");
+      await expect(reaction).toHaveText("👍 " + name);
+      await expect(reaction).toHaveCount(0);
+    }),
+  );
+
+  // Someone who joins later still sees the raised hand.
+  await prepare(late, "Late", link);
+  await page.getByText("Accept call").click();
+  await expect(late.getByText("3 people")).toBeVisible();
+  await expect(late.locator(".tile", { hasText: "✋" })).toHaveCount(2);
+  await late.getByLabel("People").click();
+  await expect(late.locator(".person")).toHaveCount(3);
+  await expect(late.getByText("Remove")).toHaveCount(0);
+
+  await page.getByLabel("People").click();
+  await page.getByLabel("Remove Guest").click();
+  await expect(guest.getByText(/host removed you/)).toBeVisible();
+  expect(await stopped(guest)).toBe(true);
+  for (const tab of [page, late]) {
+    await expect(tab.locator(".person")).toHaveCount(2);
+    await expect(tab.getByText("Connected", { exact: true })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sheet")).toHaveCount(0);
+  // An open menu must not block ending the call.
+  await page.getByText("More", { exact: true }).click();
+  await endForEveryone(page);
+  await guest.close();
+  await late.close();
+});
+test("the floating view drags inside the call and swaps when tapped", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepare(page, "Host", "/call#create");
+  const guest = await browser.newPage();
+  await prepare(
+    guest,
+    "Guest",
+    await page.getByLabel("Invitation link").inputValue(),
+  );
+  await page.getByText("Accept call").click();
+  await expect(page.locator(".feeds video")).toHaveCount(2);
+  const own = page.locator(".self");
+  await expect(own.locator("video")).toHaveCount(2);
+  const before = (await own.boundingBox())!;
+  await page.mouse.move(before.x + 20, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x - 40, before.y - 200, { steps: 6 });
+  await page.mouse.move(-500, -500, { steps: 6 });
+  await page.mouse.up();
+  const after = (await own.boundingBox())!;
+  const stage = (await page.locator(".stage").boundingBox())!;
+  expect(Math.abs(after.x - stage.x)).toBeLessThan(2);
+  expect(Math.abs(after.y - stage.y)).toBeLessThan(2);
+  // Dragging does not swap, tapping does, and tapping again restores.
+  await expect(page.getByLabel("Focus layout")).toBeVisible();
+  await page.getByLabel("Focus You · front").click();
+  await expect(page.locator(".feeds .tile:visible")).toHaveText(/You · front/);
+  await expect(own.locator(".tile")).toHaveText([/Guest/, /Guest/]);
+  await page.getByLabel("Focus You · front").click();
+  await expect(own.locator(".tile")).toHaveText([/You/, /You/]);
   await guest.close();
 });

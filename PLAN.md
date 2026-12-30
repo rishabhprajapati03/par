@@ -4,30 +4,35 @@ Veylo becomes a group video call for up to ten people. Guests join from a short 
 
 ## Progress
 
-| Phase | Goal                                  | Covers             | Status           |
-| ----- | ------------------------------------- | ------------------ | ---------------- |
-| 0     | Record a working baseline             |                    | Done             |
-| 1     | Short links and no reply code         | R2, R3             | Done             |
-| 2     | Hide windows for cameras that are off | R1                 | Done             |
-| 3     | Calls with up to ten people           | R4                 | Done             |
-| 4     | Easier sharing and host approval      | R2, R3, I4, I7     | Done             |
-| 5     | More reliable calls                   | I1, I2, I3, I5, I6 | Done             |
-| 6     | Full check and updated guides         | All                | Real phones left |
+| Phase | Goal                                     | Covers             | Status                 |
+| ----- | ---------------------------------------- | ------------------ | ---------------------- |
+| 0     | Record a working baseline                |                    | Done                   |
+| 1     | Short links and no reply code            | R2, R3             | Done                   |
+| 2     | Hide windows for cameras that are off    | R1                 | Done                   |
+| 3     | Calls with up to ten people              | R4                 | Done                   |
+| 4     | Easier sharing and host approval         | R2, R3, I4, I7     | Done                   |
+| 5     | More reliable calls                      | I1, I2, I3, I5, I6 | Done                   |
+| 6     | Full check and updated guides            | All                | Real phones left       |
+| 7     | Dependable calls on the free Render plan | F1 to F3           | Built, live check left |
+| 8     | Calls that connect on any network        | T1                 | Not started            |
+| 9     | Ready for the public                     | P1, P2             | Not started            |
+| 10    | WhatsApp-style screens and call extras   | U1 to U6           | Done                   |
 
 ## How we work
 
 - Finish and check one phase before starting the next, then update its status here.
 - Build only what is in this file. Add anything new here first.
-- Keep all work on the local machine.
+- Keep all work on the local machine. The owner commits, pushes and changes hosting settings.
 
 ## Decisions
 
-| Question                        | Decision                                                  |
-| ------------------------------- | --------------------------------------------------------- |
-| Maximum people per call         | 10, meaning the host and nine guests                      |
-| Default mode                    | Rooms mode. Manual mode stays as a two-person fallback    |
-| Improvements I1 to I7           | Planned in phases 4 and 5. Remove any that are not wanted |
-| Where the rooms server will run | Decide before deployment                                  |
+| Question                        | Decision                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| Maximum people per call         | 10, meaning the host and nine guests                                       |
+| Default mode                    | Rooms mode. Manual mode stays as a two-person fallback                     |
+| Improvements I1 to I7           | Planned in phases 4 and 5. Remove any that are not wanted                  |
+| Where the rooms server will run | Render, on the free plan until about June 2027. The website runs on Vercel |
+| TURN relay                      | Yes. Provider to be chosen in phase 8                                      |
 
 ## Requirements
 
@@ -173,7 +178,61 @@ After I2, the room closes only when the host ends it, the host stays disconnecte
 - A five-person call with every camera on. The host's upload caps totalled 5.2 Mbps.
 - A production server configured for HTTPS with a separate frontend, using simulated proxy headers.
 
-Not tested: ten people with every camera on, real phones, and calls across different networks.
+Not covered by these tests: ten people with every camera on, real phones, and calls across different networks.
+
+**Live check on 2026-12-30:** the owner reports that the deployed site works, including video and sound. Device models, networks and larger group sizes were not recorded, so the group check stays open.
+
+### Phase 7. Free Render plan
+
+The free server sleeps after 15 minutes without incoming traffic and takes about a minute to wake. The app sends the server almost nothing during a call, so a long call could end when it sleeps.
+
+- [x] F1: send a small keep-alive message from each open room: `lib/protocol.ts`, `lib/session.ts`, `lib/rooms.ts`
+- [x] F2: wake the server when someone opens any page of the site: `components/Wake.tsx`, `app/layout.tsx`, `server.ts`
+- [x] F3: show "Starting the server, this can take a minute" instead of an error while it wakes: `lib/session.ts`
+- [x] Add tests for each item
+- [ ] After deployment, hold one call for more than 20 minutes
+
+The free plan can still restart the server at any time, which closes open rooms.
+
+**Done when:** a live call lasts past 20 minutes, and creating a room works after the server has been asleep.
+
+**Result on 2026-12-30:** all automated checks passed, including creating a room while the rooms server was stopped and then started. Render's own sleep and wake behavior can only be checked live.
+
+### Phase 8. TURN relay
+
+- [ ] Choose a provider and create an account (owner)
+- [ ] T1: support that provider's credentials, keeping its secret on the rooms server: `lib/rooms.ts`
+- [ ] Add tests, including what happens when the provider is unavailable
+- [ ] Add the new settings to Render (owner)
+- [ ] Confirm that a call forced through the relay works
+
+**Done when:** two people on networks that block direct connections can see and hear each other.
+
+### Phase 9. Ready for the public
+
+- [ ] P1: confirm that the original repository's license allows this use, and add any notice it requires (owner)
+- [ ] P2: connect a custom domain if wanted, and update `APP_ORIGIN` on Render to match (owner)
+- [ ] Finish the group check from phase 6 with three, five and ten people
+
+**Done when:** the license is settled and the group check is recorded.
+
+### Phase 10. WhatsApp-style screens and call extras
+
+Requested on 2026-12-30 and built before phases 8 and 9. It follows WhatsApp's layout and colors but keeps the Veylo name and logo.
+
+- [x] U1: dark and green theme on every page: `app/globals.css`
+- [x] U2: call screen with round controls, a **More** menu and a draggable self-view in two-person calls: `components/Call.tsx`
+- [x] U3: raise hand: `lib/protocol.ts`, `lib/peer.ts`, `lib/session.ts`
+- [x] U4: emoji reactions that disappear after a few seconds
+- [x] U5: highlight who is speaking
+- [x] U6: people list, where the host can remove a guest: `lib/rooms.ts`
+- [x] Add tests for each item
+
+**Switch** already swaps the front and rear camera when one camera is on.
+
+**Done when:** every item works in the browser tests and the screens look right on phone and desktop.
+
+**Result on 2026-12-30:** all automated checks passed with simulated cameras. Touch dragging and the speaker highlight still need a check on real phones.
 
 ## Rules to keep
 
@@ -187,16 +246,11 @@ Not tested: ten people with every camera on, real phones, and calls across diffe
 
 | ID  | Improvement                 | Note                                                                                     |
 | --- | --------------------------- | ---------------------------------------------------------------------------------------- |
-| L1  | Host can remove a guest     | Needs a new signaling message                                                            |
 | L2  | Host can refresh and rejoin | Needs the host key kept in browser storage, which the current privacy rules do not allow |
-| L3  | Highlight who is speaking   | Useful with three or more people                                                         |
 | L4  | Screen sharing              | Needs a media slot beyond the current front, rear and microphone                         |
 | L5  | Text chat                   | Needs new messages and a privacy decision                                                |
 | L6  | Media server                | For smooth large calls                                                                   |
 
 ## Deployment
 
-Deployment is a separate task after phase 6. It needs:
-
-- an always-on Node host with HTTPS and WebSockets, because Vercel cannot run the rooms server
-- a TURN relay, because some mobile and office networks block direct connections
+The website runs on Vercel and the rooms server on Render. Follow [the deployment guide](DEPLOYMENT.md), and deploy both from the same commit.

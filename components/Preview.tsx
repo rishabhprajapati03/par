@@ -133,7 +133,7 @@ export function StartCapture({
       <label className="flex items-center gap-2 text-sm cursor-pointer">
         <input
           type="checkbox"
-          className="size-4 accent-violet-400"
+          className="size-4 accent-emerald-400"
           checked={single}
           disabled={media.busy}
           onChange={(e) => setSingle(e.target.checked)}
@@ -161,6 +161,7 @@ export function Inputs({ media }: { media: Capture }) {
     <div className="flex flex-wrap justify-center gap-2 my-4">
       <button
         className="btn alt"
+        data-off={!mic?.enabled || undefined}
         disabled={media.busy}
         onClick={() => media.toggle("mic")}
       >
@@ -172,6 +173,7 @@ export function Inputs({ media }: { media: Capture }) {
         .map((s) => (
           <button
             key={s}
+            data-off={!media.tracks[s] || undefined}
             disabled={media.busy}
             className="btn alt"
             onClick={() => media.toggle(s)}

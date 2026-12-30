@@ -2,6 +2,7 @@ import { decode, encode, exchangeLifetime, Packet } from "./exchange";
 import { Capture } from "./media";
 import { Peer } from "./peer";
 import { message } from "./protocol";
+import type { Emoji } from "./protocol";
 import { Session } from "./session";
 
 function gather(pc: RTCPeerConnection, signal: AbortSignal) {
@@ -100,6 +101,7 @@ export class ManualSession extends Session {
           const m = message.parse(JSON.parse(e.data));
           if (m.type === "leave") this.end("The other participant left.");
           else if (m.type === "activity") this.peer?.signal(m);
+          else if (m.type === "reaction") this.show(this.other, m.emoji);
           else throw Error();
         } catch {
           this.end("Unexpected control message.");
@@ -145,6 +147,11 @@ export class ManualSession extends Session {
     this.answer = packet;
     this.other = packet.name;
     this.change();
+  }
+  override react(emoji: Emoji) {
+    if (this.channel?.readyState === "open")
+      this.channel.send(JSON.stringify({ type: "reaction", epoch: 1, emoji }));
+    this.show("You", emoji);
   }
   decline() {
     this.answer = undefined;

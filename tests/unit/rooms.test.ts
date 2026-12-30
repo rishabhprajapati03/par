@@ -72,6 +72,11 @@ it("never forwards activity before approval", () => {
     epoch: 1,
     activity: { front: true, rear: true, mic: true },
   };
+  // A waiting guest may keep the server awake, but nothing is forwarded.
+  const before = a.send.mock.calls.length;
+  rooms.handle(b, { type: "alive" });
+  expect(b.close).not.toHaveBeenCalled();
+  expect(a.send.mock.calls.length).toBe(before);
   rooms.handle(b, m);
   expect(b.close).toHaveBeenCalled();
   expect(a.send).not.toHaveBeenCalledWith(m);
@@ -176,4 +181,25 @@ it("isolates pair signaling and preserves active peers when a guest leaves", () 
   rooms.handle(c, { type: "leave" });
   expect([...r.pairs.keys()]).toEqual([1]);
   expect(rooms.members.size).toBe(2);
+});
+it("lets only the host remove a guest, who must then ask again", () => {
+  const { rooms, room, a, join } = setup();
+  const b = join(),
+    c = join(undefined, "c".repeat(48));
+  const r = rooms.rooms.get(room)!;
+  for (const guest of r.guests.values())
+    rooms.handle(a, { type: "decision", request: guest.request, allow: true });
+  const epoch = [...r.pairs].find(([, pair]) =>
+    pair.every((m) => m === r.host || m.channel === b),
+  )![0];
+  rooms.handle(c, { type: "remove", epoch });
+  expect(c.close).toHaveBeenCalled();
+  expect(b.close).not.toHaveBeenCalled();
+  rooms.handle(a, { type: "remove", epoch: 999 });
+  expect(r.guests.size).toBe(2);
+  rooms.handle(a, { type: "remove", epoch });
+  expect(b.send).toHaveBeenLastCalledWith({ type: "removed" });
+  expect(r.guests.size).toBe(1);
+  const again = join();
+  expect(again.send).toHaveBeenLastCalledWith({ type: "waiting" });
 });

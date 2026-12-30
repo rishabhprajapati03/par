@@ -74,7 +74,7 @@ export function Exchange({ session: s }: { session: ManualSession }) {
       </p>
       {host &&
         (s.other ? (
-          <section className="rounded-xl bg-violet-400/10 p-5">
+          <section className="rounded-xl bg-emerald-400/10 p-5">
             <h2 className="text-lg break-words font-bold">
               Connect with {s.other}?
             </h2>

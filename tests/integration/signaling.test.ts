@@ -114,6 +114,18 @@ it("protects approval, rejects a wrong guest token, resumes with new epoch and d
   expect((await auth(await connect(), room, host)).type).toBe("unavailable");
 }, 20000);
 
+it("answers a wake request and accepts keep-alive messages", async () => {
+  const res = await fetch(origin + "/wake");
+  expect(res.status).toBe(204);
+  const { room, host } = await create();
+  const s = await connect();
+  await auth(s, room, host);
+  write(s, { type: "alive" });
+  const guest = await connect();
+  const request = next(s);
+  await auth(guest, room, invite);
+  expect((await request).type).toBe("waiting");
+});
 it("applies nonces, origin protections and a socket message budget", async () => {
   const response = await fetch(origin + "/call");
   expect(response.headers.get("content-security-policy")).toContain(

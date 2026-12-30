@@ -9,15 +9,15 @@ export function Logo() {
       <svg width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden>
         <path
           d="M0 13Q0 9 4 7L19 1Q23 -1 23 4V21Q23 25 19 27L4 33Q0 35 0 30Z"
-          fill="#8d72fa"
+          fill="#1fa855"
         />
         <path
           d="M15 15Q15 11 19 9L34 3Q38 1 38 6V23Q38 27 34 29L19 35Q15 37 15 32Z"
-          fill="#d4c4ff"
+          fill="#8ff0b5"
         />
         <path
           d="M15 15Q15 11 19 9L23 7.4V21Q23 25 19 27L15 28.6Z"
-          fill="#6242db"
+          fill="#0b6b3a"
         />
       </svg>
       Veylo
@@ -29,7 +29,7 @@ export function Header({ back = false }) {
     <header className="flex items-center justify-between py-6 md:py-8 shell">
       <Logo />
       <a
-        className="inline-flex items-center gap-2 font-bold text-sm hover:text-violet-300"
+        className="inline-flex items-center gap-2 font-bold text-sm hover:text-emerald-300"
         href={back ? "/" : "/test"}
       >
         {back ? (

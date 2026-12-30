@@ -67,7 +67,7 @@ export default function Home() {
                 <Link2 size={21} /> Join room
               </a>
             </div>
-            <div className="flex gap-2 items-center mt-5 text-sm text-[#b5b2c9] font-medium">
+            <div className="flex gap-2 items-center mt-5 text-sm text-[#9aabb5] font-medium">
               <ShieldCheck size={17} /> No account or download needed
             </div>
           </div>

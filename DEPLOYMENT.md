@@ -7,7 +7,7 @@ The browser sends room requests and WebSocket messages directly to one persisten
 Each side needs the other's address, so deploy in this order.
 
 1. **Website, first pass.** In Vercel select **Add New → Project**, import the repository and choose Node.js 24.x. Add no variables yet. Deploy and note the production address, such as `https://your-app.vercel.app`. It uses long manual links until step 3.
-2. **Rooms server.** Deploy the same commit to one always-on Node service with HTTPS and WebSocket support. Build with `npm ci --include=dev && npm run build` and start with `npm start`. Run one instance and do not let it sleep, because a restart ends every room. Use a private listener behind a trusted proxy as described below. Set these variables:
+2. **Rooms server.** Deploy the same commit to one always-on Node service with HTTPS and WebSocket support. Build with `npm ci --include=dev && npm run build` and start with `npm start`. Run one instance, because rooms live in its memory and a restart ends them all. On a plan that sleeps when idle, visiting the site wakes the server and open rooms keep it awake, but the platform can still restart it. Use a private listener behind a trusted proxy as described below. Set these variables:
 
    | Variable      | Value                                                                  |
    | ------------- | ---------------------------------------------------------------------- |

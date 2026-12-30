@@ -54,6 +54,10 @@ const server = createServer((req, res) => {
     res.writeHead(403).end();
     return;
   }
+  if (req.url === "/wake") {
+    res.writeHead(204, { "Cache-Control": "no-store" }).end();
+    return;
+  }
   if (
     url.origin !== origin &&
     (req.url === "/api/rooms" || req.url === "/api/leave")

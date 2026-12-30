@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import {
   Volume2,
   VolumeX,
@@ -12,11 +13,15 @@ import {
   LayoutGrid,
   Focus,
   PhoneOff,
-  Activity,
+  Ellipsis,
+  Hand,
+  Users,
+  UserMinus,
 } from "lucide-react";
 import { Capture, modes, Quality, Side, sides } from "@/lib/media";
 import { Peer } from "@/lib/peer";
 import { Session } from "@/lib/session";
+import { emojis } from "@/lib/protocol";
 import { Metrics } from "@/lib/quality";
 import { Feed, Inputs } from "./Preview";
 
@@ -99,17 +104,16 @@ function Info({
   return (
     <div className="relative">
       <button
-        className="chip tabular-nums"
+        className="timer tabular-nums"
         aria-label="Call statistics"
         aria-expanded={open}
         onClick={() => toggle(!open)}
       >
-        <Activity size={17} />
         {String(Math.floor(time / 60)).padStart(2, "0")}:
         {String(time % 60).padStart(2, "0")}
       </button>
       {open && (
-        <div className="absolute z-20 right-0 mt-2 text-sm bg-[#29263b] rounded-xl p-4 w-60 shadow-xl">
+        <div className="absolute z-40 left-1/2 -translate-x-1/2 mt-2 text-sm bg-[#1f2c34] rounded-xl p-4 w-60 shadow-xl">
           {stats ? (
             <>
               <p>
@@ -192,12 +196,18 @@ function Tile({
   track,
   mirror,
   muted,
+  raised,
+  speaking,
+  focused,
   focus,
 }: {
   title: string;
   track: MediaStreamTrack;
   mirror?: boolean;
   muted?: string;
+  raised?: boolean;
+  speaking?: boolean;
+  focused?: boolean;
   focus: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -224,45 +234,129 @@ function Tile({
     }
   }
   return (
-    <div ref={ref} className="tile">
+    <div
+      ref={ref}
+      className={"tile" + (speaking ? " speaking" : "")}
+      onClick={focus}
+    >
       <Feed key={track.id} track={track} mirror={mirror} report={report} />
-      <button
-        className="chip absolute top-2 left-2 max-w-[90%]"
-        aria-label={"Focus " + title}
-        onClick={focus}
-      >
-        {health === "Live" && <i className="dot shrink-0" />}
+      {/* The click reaches the tile, so the whole window is a target. */}
+      <button className="chip label" aria-label={"Focus " + title}>
+        {raised && <span aria-hidden>✋</span>}
         {health && health !== "Live" && (
           <span className="text-amber-200">{health}</span>
         )}
         <span className="truncate">{title}</span>
         {muted && <Muted name={muted} />}
       </button>
-      <div className="absolute right-2 bottom-2 flex gap-1">
-        {document.pictureInPictureEnabled && (
+      {focused && (
+        <div
+          className="absolute right-2 bottom-2 flex gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {document.pictureInPictureEnabled && (
+            <button
+              className="round"
+              aria-label={"Picture in picture " + title}
+              onClick={() => display(true)}
+            >
+              <PictureInPicture2 size={18} />
+            </button>
+          )}
           <button
             className="round"
-            aria-label={"Picture in picture " + title}
-            onClick={() => display(true)}
+            aria-label={"Fullscreen " + title}
+            onClick={() => display()}
           >
-            <PictureInPicture2 size={17} />
+            <Maximize size={18} />
           </button>
-        )}
-        <button
-          className="round"
-          aria-label={"Fullscreen " + title}
-          onClick={() => display()}
-        >
-          <Maximize size={17} />
-        </button>
-      </div>
-      {error && (
-        <button className="relative chip" onClick={() => set("")}>
-          {error}
-        </button>
+          {error && <span className="chip">{error}</span>}
+        </div>
       )}
     </div>
   );
+}
+// A small view the user can drag anywhere inside the call area.
+function Floating({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const dropped = useRef(-Infinity);
+  const [at, set] = useState({ x: 0, y: 0 });
+  // Follow the pointer on the window, because a quick drag leaves the small
+  // view before its first move. Positions are measured once per drag.
+  function start(down: PointerEvent) {
+    const el = ref.current!,
+      box = el.getBoundingClientRect(),
+      area = el.parentElement!.getBoundingClientRect();
+    let moved = false;
+    dropped.current = -Infinity;
+    const clamp = (n: number, low: number, high: number) =>
+      Math.max(low, Math.min(n, high));
+    const move = (e: globalThis.PointerEvent) => {
+      const dx = e.clientX - down.clientX,
+        dy = e.clientY - down.clientY;
+      if (e.pointerId !== down.pointerId) return;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true;
+      set({
+        x: at.x + clamp(dx, area.left - box.left, area.right - box.right),
+        y: at.y + clamp(dy, area.top - box.top, area.bottom - box.bottom),
+      });
+    };
+    const drop = (e: globalThis.PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      if (moved) dropped.current = e.timeStamp;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", drop);
+      window.removeEventListener("pointercancel", drop);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", drop);
+    window.addEventListener("pointercancel", drop);
+  }
+  // A resize or rotation could leave a moved view off screen.
+  useEffect(() => {
+    const reset = () => set({ x: 0, y: 0 });
+    window.addEventListener("resize", reset);
+    return () => window.removeEventListener("resize", reset);
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className="self"
+      style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
+      onPointerDown={start}
+      onClickCapture={(e) => {
+        // Dropping the view also clicks it, which must not swap the views.
+        if (e.timeStamp - dropped.current < 100) e.stopPropagation();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+// Browsers report the level of received audio, so no analysis is needed.
+function useSpeaking(s: Session) {
+  const [speaking, set] = useState("");
+  useEffect(() => {
+    const heard = new Map<number, number>();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      for (const [id, { peer, remote }] of s.callers) {
+        const audio = peer.pc.getTransceivers()[2]?.receiver;
+        const level = audio?.getSynchronizationSources?.()[0]?.audioLevel ?? 0;
+        if (remote.mic && level > 0.02) heard.set(id, now);
+      }
+      set(
+        [...heard]
+          .filter(([, at]) => now - at < 900)
+          .map(([id]) => id)
+          .join(),
+      );
+      // Levels are momentary, so sample often enough to catch short sounds.
+    }, 70);
+    return () => clearInterval(timer);
+  }, [s]);
+  return speaking.split(",").filter(Boolean).map(Number);
 }
 function Adapt({
   peer,
@@ -289,6 +383,9 @@ type View = {
   name: string;
   status?: string;
   muted: boolean;
+  raised: boolean;
+  speaking: boolean;
+  own: boolean;
   side?: Side;
   track?: MediaStreamTrack;
   mirror?: boolean;
@@ -307,6 +404,14 @@ export function Call({
   const [muted, mute] = useState(false);
   const [invite, show] = useState(false);
   const [ending, confirm] = useState(false);
+  const [sheet, open] = useState<"more" | "people">();
+  const speaking = useSpeaking(s);
+  useEffect(() => {
+    // Listen on the window, since focus is lost when a button disappears.
+    const close = (e: KeyboardEvent) => e.key === "Escape" && open(undefined);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
   useAwake();
   const callers = s.callers;
   const connections = Math.max(
@@ -320,6 +425,8 @@ export function Call({
     tracks: ["Connected", "Reconnecting"].includes(p.status) ? p.remote : {},
     status: p.status,
     muted: p.status === "Connected" && !p.remote.mic,
+    raised: p.peer.raised,
+    speaking: speaking.includes(id),
   }));
   if (!hidden)
     people.push({
@@ -328,22 +435,23 @@ export function Call({
       tracks: media.tracks,
       status: "Connected",
       muted: !media.tracks.mic?.enabled,
+      raised: s.hand,
+      speaking: false,
     });
   // One window per active camera, or a single name tile when both are off.
-  const tiles = people.flatMap(
-    ({ id, name, tracks, status, muted }): View[] => {
-      const active = sides.filter((side) => tracks[side]);
-      if (!active.length) return [{ key: id + "name", name, status, muted }];
-      return active.map((side) => ({
-        key: id + side,
-        name,
-        muted,
-        side,
-        track: tracks[side],
-        mirror: id === -1 && side === "front",
-      }));
-    },
-  );
+  const tiles = people.flatMap(({ id, tracks, ...person }): View[] => {
+    const own = id === -1;
+    const active = sides.filter((side) => tracks[side]);
+    if (!active.length) return [{ ...person, own, key: id + "name" }];
+    return active.map((side) => ({
+      ...person,
+      own,
+      key: id + side,
+      side,
+      track: tracks[side],
+      mirror: own && side === "front",
+    }));
+  });
   const videos = tiles.filter((t) => t.track);
   const focus = videos.find((t) => t.key === selected)?.key;
   // Forget a window that closed, so it does not take over when it returns.
@@ -351,32 +459,51 @@ export function Call({
   const ordered = [...tiles].sort(
     (a, b) => Number(b.key === focus) - Number(a.key === focus),
   );
+  // Two people: one side fills the screen and the other floats. Tapping the
+  // floating view swaps them. Larger calls put everyone in the grid.
+  const main =
+    callers.length === 1 && !!ordered.find((t) => t.key === focus)?.own;
+  const stage =
+    callers.length === 1 ? ordered.filter((t) => t.own === main) : ordered;
+  const floating =
+    callers.length === 1 ? ordered.filter((t) => t.own !== main) : [];
+  const render = (tile: View) =>
+    tile.track ? (
+      <Tile
+        key={tile.key}
+        title={tile.name + " · " + tile.side}
+        track={tile.track}
+        mirror={tile.mirror}
+        muted={tile.muted ? tile.name : undefined}
+        raised={tile.raised}
+        speaking={tile.speaking}
+        focused={focus === tile.key}
+        focus={() => set(focus === tile.key ? undefined : tile.key)}
+      />
+    ) : (
+      <div
+        key={tile.key}
+        className={"tile" + (tile.speaking ? " speaking" : "")}
+      >
+        <div className="name" data-initial={[...tile.name][0].toUpperCase()}>
+          <p>
+            {tile.raised && <span aria-hidden>✋ </span>}
+            {tile.name}
+            {tile.muted && <Muted name={tile.name} />}
+          </p>
+          {tile.status !== "Connected" && <small>{tile.status}</small>}
+        </div>
+      </div>
+    );
+  const toggle = (next: typeof sheet) =>
+    open(sheet === next ? undefined : next);
   return (
     <main className="call">
       {callers.slice(1).map(([id, p]) => (
         <Adapt key={id} peer={p.peer} media={media} connections={connections} />
       ))}
       <div className="toolbar">
-        <span className="inline-flex items-center gap-2 font-semibold text-sm">
-          {s.status === "Connected" && <i className="dot" />}
-          {s.status}
-        </span>
-        <div className="flex gap-2 items-center">
-          {callers.length > 1 && (
-            <span className="chip">{callers.length + 1} people</span>
-          )}
-          <select
-            aria-label="Video quality"
-            className="chip"
-            value={media.quality}
-            onChange={(e) => media.setQuality(e.target.value as Quality)}
-          >
-            {modes.map((m) => (
-              <option key={m} value={m}>
-                {m === "Auto" ? m : m + "p"}
-              </option>
-            ))}
-          </select>
+        <div className="flex gap-2">
           <button
             className="round"
             aria-label={focus === undefined ? "Focus layout" : "Grid layout"}
@@ -389,41 +516,60 @@ export function Call({
               <LayoutGrid size={20} />
             )}
           </button>
-          <Info
-            peer={peer}
-            media={media}
-            start={s.started}
-            connections={connections}
-          />
+        </div>
+        <div className="title">
+          <strong className="truncate">
+            {callers.length > 1
+              ? callers.length + 1 + " people"
+              : callers[0]?.[1].name}
+          </strong>
+          <div className="flex items-center justify-center gap-2">
+            {s.status === "Connected" && <i className="dot" />}
+            <span>{s.status}</span>
+            <Info
+              peer={peer}
+              media={media}
+              start={s.started}
+              connections={connections}
+            />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button
+            className="round"
+            aria-label="People"
+            aria-expanded={sheet === "people"}
+            onClick={() => toggle("people")}
+          >
+            <Users size={20} />
+          </button>
+          {s.invite && (
+            <button
+              className="round"
+              aria-label="Invite"
+              aria-expanded={invite}
+              onClick={() => show(!invite)}
+            >
+              <UserPlus size={20} />
+            </button>
+          )}
         </div>
       </div>
-
       <Closing closes={s.closes} />
-      <div
-        className={"feeds tiles-" + tiles.length + (focus ? " focused" : "")}
-      >
-        {ordered.map((tile) =>
-          tile.track ? (
-            <Tile
-              key={tile.key}
-              title={tile.name + " · " + tile.side}
-              track={tile.track}
-              mirror={tile.mirror}
-              muted={tile.muted ? tile.name : undefined}
-              focus={() => set(focus === tile.key ? undefined : tile.key)}
-            />
-          ) : (
-            <div key={tile.key} className="tile">
-              <div className="name">
-                <p>
-                  {tile.name}
-                  {tile.muted && <Muted name={tile.name} />}
-                </p>
-                {tile.status !== "Connected" && <small>{tile.status}</small>}
-              </div>
-            </div>
-          ),
-        )}
+      <div className="stage">
+        <div
+          className={"feeds tiles-" + stage.length + (focus ? " focused" : "")}
+        >
+          {stage.map(render)}
+        </div>
+        {floating.length > 0 && <Floating>{floating.map(render)}</Floating>}
+        <div className="reactions" aria-live="polite">
+          {s.reactions.map((r) => (
+            <p key={r.id}>
+              <span>{r.emoji}</span> {r.name}
+            </p>
+          ))}
+        </div>
       </div>
       <JoinRequest session={s} silent={muted} />
       {s.invite && invite && (
@@ -469,34 +615,88 @@ export function Call({
       {media.message && (
         <p className="text-center text-sm mt-1">{media.message}</p>
       )}
+      {sheet && <div className="shade" onClick={() => open(undefined)} />}
+      {sheet === "more" && (
+        <section className="sheet" aria-label="More options">
+          <div className="emojis">
+            {emojis.map((emoji) => (
+              <button
+                key={emoji}
+                aria-label={"React " + emoji}
+                onClick={() => {
+                  s.react(emoji);
+                  open(undefined);
+                }}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <button aria-pressed={s.hand} onClick={() => s.raise()}>
+            <Hand /> {s.hand ? "Lower hand" : "Raise hand"}
+          </button>
+          <button aria-pressed={muted} onClick={() => mute(!muted)}>
+            {muted ? <VolumeX /> : <Volume2 />}
+            {muted ? "Sound off" : "Sound on"}
+          </button>
+          <button aria-pressed={hidden} onClick={() => hide(!hidden)}>
+            {hidden ? <Eye /> : <EyeOff />}
+            {hidden ? "Show me" : "Hide me"}
+          </button>
+          <label>
+            Video quality
+            <select
+              aria-label="Video quality"
+              value={media.quality}
+              onChange={(e) => media.setQuality(e.target.value as Quality)}
+            >
+              {modes.map((m) => (
+                <option key={m} value={m}>
+                  {m === "Auto" ? m : m + "p"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+      )}
+      {sheet === "people" && (
+        <section className="sheet" aria-label="People in this call">
+          <div className="person">
+            <span className="truncate">You</span>
+            {s.hand && <span>✋</span>}
+            {!media.tracks.mic?.enabled && <MicOff size={18} />}
+          </div>
+          {callers.map(([id, p]) => (
+            <div className="person" key={id}>
+              <span className="truncate">
+                {p.name}
+                {p.status !== "Connected" && <small> {p.status}</small>}
+              </span>
+              {p.peer.raised && <span>✋</span>}
+              {p.status === "Connected" && !p.remote.mic && (
+                <MicOff size={18} />
+              )}
+              {s.invite && (
+                <button
+                  aria-label={"Remove " + p.name}
+                  onClick={() => s.send({ type: "remove", epoch: id })}
+                >
+                  <UserMinus size={18} /> Remove
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       <div className="controls">
         <Inputs media={media} />
         <button
           className="btn"
-          aria-pressed={muted}
-          onClick={() => mute(!muted)}
+          aria-expanded={sheet === "more"}
+          onClick={() => toggle("more")}
         >
-          {muted ? <VolumeX /> : <Volume2 />}
-          {muted ? "Sound off" : "Sound on"}
+          <Ellipsis /> More
         </button>
-        <button
-          className="btn"
-          aria-pressed={hidden}
-          onClick={() => hide(!hidden)}
-        >
-          {hidden ? <Eye /> : <EyeOff />}
-          {hidden ? "Show me" : "Hide me"}
-        </button>
-        {s.invite && (
-          <button
-            className="btn"
-            aria-expanded={invite}
-            onClick={() => show(!invite)}
-          >
-            <UserPlus />
-            Invite
-          </button>
-        )}
         <button
           className="btn hang"
           onClick={() => (s.invite ? confirm(true) : s.end())}

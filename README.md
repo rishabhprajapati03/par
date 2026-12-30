@@ -15,7 +15,7 @@ For a Vercel frontend, [connect the signaling service](DEPLOYMENT.md#six-charact
 
 Wait for **Veylo ready**, then open http://localhost:3000. If port 3000 is busy, run `PORT=3005 npm run dev` and open that port instead. On a persistent server use `npm run build` followed by `npm start`. Choose **Create room**, enable devices, enter your name and create the room. Share the short link or six-character code privately. Guests who open the link only enter a name. They can also use **Join room** and type the code. Each guest previews their devices and requests access. Verify each name before accepting. All approved participants share media with each other.
 
-Use **Invite** to share again, **Sound off** to mute playback and **Hide me** to hide your local preview while still sending video. A window appears for each camera that is on, and only the name when both are off. A microphone icon marks people who are muted.
+Use the add-person button to share again. **Switch** swaps the front and rear camera when one is on. **More** holds reactions, **Raise hand**, **Sound**, **Hide me**, which hides your own view while still sending video, and video quality. In a two-person call, drag your small view or tap it to swap. The people list shows who is muted, and the host can remove a guest there. A window appears for each camera that is on, and only the name when both are off. A microphone icon marks people who are muted.
 
 The room stays open when guests leave, so the same link works again. It closes when the host ends the call for everyone or the time limit is reached. Everyone sees a warning five minutes before the limit.
 

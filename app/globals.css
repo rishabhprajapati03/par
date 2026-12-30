@@ -1,13 +1,13 @@
 @import "tailwindcss";
 :root {
-  --ink: #f5f3ff;
-  --accent: #c2afff;
-  --soft: #211e34;
+  --ink: #e9edef;
+  --accent: #25d366;
+  --soft: #1f2c34;
 }
 body {
   color-scheme: dark;
   font-family: "Manrope Variable", sans-serif;
-  background: #100f19;
+  background: #0b141a;
   color: var(--ink);
   letter-spacing: -0.015em;
 }
@@ -28,7 +28,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 select:focus-visible {
-  outline: 3px solid #b399ff;
+  outline: 3px solid #53e08a;
   outline-offset: 3px;
 }
 .shell {
@@ -42,24 +42,24 @@ select:focus-visible {
   gap: 10px;
   font-weight: 750;
   background: var(--accent);
-  color: #1a1137;
+  color: #07150d;
   padding: 15px 23px;
-  border-radius: 14px;
+  border-radius: 999px;
   line-height: 24px;
   box-shadow: 0 4px 8px #084f4012;
 }
 .btn:hover:enabled {
-  background: #d4c8ff;
+  background: #4be184;
   transform: translateY(-1px);
 }
 .btn.alt {
-  background: #201e30;
-  border: 1px solid #423c58;
+  background: #1f2c34;
+  border: 1px solid #33434d;
   color: var(--ink);
   box-shadow: 0 2px 4px #1232;
 }
 .btn.alt:hover:enabled {
-  background: #322d48;
+  background: #2a3942;
 }
 h1 {
   font-weight: 800;
@@ -68,14 +68,14 @@ h1 {
   font-size: clamp(32px, 4vw, 52px);
 }
 .sub {
-  color: #b4afc8;
+  color: #9aabb5;
   line-height: 1.7;
 }
 .tile {
   position: relative;
   overflow: hidden;
   border-radius: 22px;
-  background: #201e2f;
+  background: #1f2c34;
   color: white;
   display: grid;
   place-items: center;
@@ -94,7 +94,7 @@ h1 {
   gap: 8px;
   padding: 7px 12px;
   border-radius: 25px;
-  background: #100e20b8;
+  background: #0b141ab8;
   backdrop-filter: blur(10px);
   font-size: 13px;
   font-weight: 650;
@@ -110,7 +110,7 @@ h1 {
 .home {
   min-height: 100svh;
   background:
-    radial-gradient(ellipse 51% 60% at 80% 45%, #51398966, transparent), #100f19;
+    radial-gradient(ellipse 51% 60% at 80% 45%, #0b5c4566, transparent), #0b141a;
 }
 .testlink {
   display: flex;
@@ -119,16 +119,16 @@ h1 {
   font-size: 14px;
   font-weight: 700;
   padding: 11px 17px;
-  border: 1px solid #39354b;
+  border: 1px solid #2f3d46;
   border-radius: 32px;
-  background: #211e32cc;
+  background: #1f2c34cc;
 }
 .testlink:hover,
 a.btn.alt:hover {
-  background: #302c43;
+  background: #2a3942;
 }
 a.btn:not(.alt):hover {
-  background: #d4c8ff;
+  background: #4be184;
   transform: translateY(-2px);
 }
 .hero {
@@ -148,7 +148,7 @@ a.btn:not(.alt):hover {
   gap: 10px;
 }
 .eyebrow span {
-  background: #2a2443;
+  background: #12372c;
   display: grid;
   place-items: center;
   width: 31px;
@@ -162,7 +162,7 @@ a.btn:not(.alt):hover {
   margin: 20px 0 24px;
 }
 .hero h1 span {
-  background: linear-gradient(105deg, #dcd3ff, #a18bff 55%, #f3bbdf);
+  background: linear-gradient(105deg, #d9fdd3, #25d366 55%, #53bdeb);
   background-clip: text;
   color: transparent;
 }
@@ -181,7 +181,7 @@ a.btn:not(.alt):hover {
 }
 .photo {
   position: absolute;
-  border: 5px solid #514966;
+  border: 5px solid #2f3d46;
   border-radius: 36px;
   box-shadow:
     0 18px 44px #0006,
@@ -199,7 +199,7 @@ a.btn:not(.alt):hover {
 }
 .wave {
   border-radius: 50%;
-  background: #191529a6;
+  background: #0b141aa6;
   color: white;
   display: grid;
   place-items: center;
@@ -220,7 +220,7 @@ a.btn:not(.alt):hover {
   border-radius: 28px;
 }
 .features {
-  border-top: 1px solid #302d42;
+  border-top: 1px solid #26343d;
   display: grid;
   grid-template-columns: 1.14fr 1fr 1fr;
   gap: 30px;
@@ -233,7 +233,7 @@ a.btn:not(.alt):hover {
   width: 48px;
   height: 48px;
   border-radius: 16px;
-  background: #252039;
+  background: #12372c;
   color: var(--accent);
 }
 @media (max-width: 980px) {
@@ -307,15 +307,15 @@ a.btn:not(.alt):hover {
 }
 .field {
   width: 100%;
-  border: 1px solid #484261;
-  background: #201e30;
+  border: 1px solid #3a4a54;
+  background: #1f2c34;
   padding: 15px 18px;
   border-radius: 14px;
   outline-color: var(--accent);
 }
 .panel {
-  background: #201e30;
-  border: 1px solid #38354c;
+  background: #1f2c34;
+  border: 1px solid #2f3d46;
   max-width: 510px;
   border-radius: 24px;
   padding: clamp(20px, 4vw, 40px);
@@ -328,7 +328,7 @@ a.btn:not(.alt):hover {
   display: flex;
   flex-direction: column;
   padding: 0 14px;
-  background: #0c0b13;
+  background: #0b141a;
   color: white;
 }
 .toolbar,
@@ -344,14 +344,14 @@ a.btn:not(.alt):hover {
   padding: 12px 0;
 }
 .round {
-  background: #100d20bc;
+  background: #1f2c34d9;
   border-radius: 100%;
-  height: 36px;
-  width: 36px;
+  height: 42px;
+  width: 42px;
 }
 .round:hover,
 .call .chip:hover {
-  background: #4b4267;
+  background: #33434d;
 }
 .call option {
   background: #123;
@@ -359,13 +359,12 @@ a.btn:not(.alt):hover {
 .feeds {
   --cols: 1;
   --rows: 1;
-  --gap: 10px;
+  --gap: 6px;
   display: flex;
   flex-wrap: wrap;
   place-content: center;
   gap: var(--gap);
-  flex: 1;
-  min-height: 0;
+  height: 100%;
 }
 /* Rows wrap and centre, so an incomplete last row stays balanced. */
 .feeds .tile {
@@ -387,77 +386,6 @@ a.btn:not(.alt):hover {
   font-size: clamp(16px, 2.4vw, 28px);
   font-weight: 700;
 }
-.feeds video {
-  object-fit: contain;
-}
-.feeds .tile > span.chip {
-  pointer-events: none;
-  font-size: 11px;
-}
-.controls {
-  flex-wrap: wrap;
-  padding: 12px 0;
-}
-.controls > div {
-  margin: 0;
-  display: contents;
-}
-.controls .btn {
-  flex: 1 1 0;
-  padding-inline: 6px;
-  font-size: 14px;
-  background: #29263c;
-  color: white;
-  border: none;
-  box-shadow: none;
-}
-.controls .btn:hover {
-  background: #413956;
-}
-.controls .hang {
-  background: #db394a;
-}
-.controls .hang:hover {
-  background: #bd2334;
-}
-@media (max-width: 800px), (max-height: 580px) {
-  .controls .btn {
-    font-size: 12px;
-    flex-direction: column;
-    padding: 8px;
-    gap: 2px;
-    line-height: 18px;
-    min-width: 54px;
-  }
-  .controls .btn svg {
-    height: 19px;
-  }
-  .call {
-    padding: 0 6px;
-  }
-  .feeds {
-    --gap: 5px;
-  }
-  .controls {
-    gap: 5px;
-  }
-  .toolbar,
-  .controls {
-    padding: 5px 0;
-  }
-  .feeds .tile {
-    border-radius: 12px;
-  }
-  .feeds .tile > span.chip {
-    display: none;
-  }
-  .feeds .chip,
-  .toolbar .chip {
-    font-size: 11px;
-    padding: 6px;
-  }
-}
-
 .text-red-700 {
   color: #ff99ab;
 }
@@ -471,12 +399,6 @@ a.btn:not(.alt):hover {
   overflow: auto;
   box-shadow: 0 0 0 100vmax #050410a6;
   width: min(94%, 510px);
-}
-.controls .btn[aria-pressed="true"] {
-  background: #574483;
-}
-.controls {
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 .knock {
   margin: 16px auto;
@@ -635,38 +557,291 @@ a.btn:not(.alt):hover {
     --rows: 3;
   }
 }
-/* Small windows only have room for the name. Focus one for its controls. */
-@container feed (max-width: 140px) or (max-height: 110px) {
-  .feeds .round,
-  .feeds .tile > span.chip {
-    display: none;
-  }
-}
 .feeds.focused {
   --cols: 1;
   --rows: 1;
 }
-@media (max-width: 1000px) {
-  .controls .btn {
-    flex-direction: column;
-    gap: 4px;
-    padding: 9px 2px;
-    font-size: 12px;
-    line-height: 16px;
-    min-width: 68px;
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.call .tile {
+  border-radius: 16px;
+  cursor: pointer;
+}
+/* The frame counter belongs to the camera test, not to a call. */
+.call .tile > span.chip {
+  display: none;
+}
+.call .label {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.focused .tile video {
+  object-fit: contain;
+}
+.focused .label {
+  max-width: calc(100% - 120px);
+}
+.speaking::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.call .name::before {
+  content: attr(data-initial);
+  display: grid;
+  place-items: center;
+  width: 2.4em;
+  height: 2.4em;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  background: #12372c;
+  color: var(--accent);
+}
+@container feed (max-height: 120px) {
+  .call .name::before {
+    display: none;
   }
 }
-@media (max-width: 480px) {
-  .controls .btn {
-    flex-basis: 21%;
+.toolbar {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+}
+.toolbar > :last-child {
+  justify-content: end;
+}
+.title {
+  text-align: center;
+  font-size: 13px;
+  color: #9aabb5;
+}
+.title strong {
+  display: block;
+  font-size: 17px;
+  color: var(--ink);
+}
+.timer {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.self {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  touch-action: none;
+  cursor: grab;
+}
+.self .tile {
+  width: clamp(92px, 15vw, 170px);
+  aspect-ratio: 3 / 4;
+  border: 2px solid #0b141a;
+  box-shadow: 0 6px 24px #0009;
+}
+.self .label {
+  left: 4px;
+  bottom: 4px;
+  max-width: calc(100% - 8px);
+  font-size: 10px;
+  padding: 3px 7px;
+}
+.self .name {
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.reactions {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 15;
+  pointer-events: none;
+}
+.reactions p {
+  width: fit-content;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: #0b141acc;
+  font-size: 13px;
+  animation: rise 0.3s ease-out;
+}
+.reactions span {
+  font-size: 26px;
+  vertical-align: middle;
+}
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
   }
+}
+.controls {
+  /* Above the menu backdrop, so ending a call is always one tap. */
+  position: relative;
+  z-index: 22;
+  align-self: center;
+  max-width: 100%;
+  gap: clamp(2px, 1.6vw, 18px);
+  margin: 10px 0 max(10px, env(safe-area-inset-bottom));
+  padding: 10px clamp(6px, 3vw, 24px) 8px;
+  border-radius: 28px;
+  background: #1f2c34;
+}
+.controls > div {
+  display: contents;
+}
+.controls .btn,
+.controls .btn:hover:enabled {
+  flex-direction: column;
+  gap: 4px;
+  min-width: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: none;
+}
+.controls .btn svg {
+  box-sizing: content-box;
+  width: 22px;
+  height: 22px;
+  padding: 12px;
+  border-radius: 50%;
+  background: #33434d;
+}
+.controls .btn:hover svg {
+  background: #42545f;
+}
+/* Like a phone, a control that is off turns white. */
+.controls .btn[data-off] svg {
+  background: #e9edef;
+  color: #111b21;
+}
+.controls .hang svg {
+  background: #ea0038;
+}
+.controls .hang:hover svg {
+  background: #c40030;
+}
+.shade {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(106px + env(safe-area-inset-bottom));
+  z-index: 25;
+  width: min(94%, 400px);
+  max-height: 60dvh;
+  margin: auto;
+  padding: 10px;
+  overflow: auto;
+  border-radius: 24px;
+  background: #1f2c34;
+  box-shadow: 0 10px 50px #000b;
+  animation: rise 0.18s ease-out;
+}
+.sheet > button,
+.sheet > label,
+.person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  font-weight: 600;
+}
+.sheet > button:hover {
+  background: #2a3942;
+}
+.sheet > button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.sheet > label,
+.person > :first-child {
+  flex: 1;
+}
+.sheet select {
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: #2a3942;
+}
+.person button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: #3b1f28;
+  color: #ff99ab;
+  font-size: 13px;
+}
+.emojis {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 6px 10px;
+}
+.emojis button {
+  padding: 6px;
+  border-radius: 50%;
+  font-size: 28px;
+  line-height: 1;
+}
+.emojis button:hover {
+  background: #2a3942;
+}
+@media (max-height: 580px) {
   .toolbar {
-    gap: 2px;
+    padding: 4px 0;
   }
-  .toolbar > div {
-    gap: 3px;
+  .controls {
+    margin: 4px 0;
+    padding: 4px 16px;
+    border-radius: 24px;
   }
-  .toolbar > span {
-    font-size: 12px;
+  .controls .btn svg {
+    padding: 8px;
+  }
+  .controls .btn,
+  .controls .btn:hover:enabled {
+    gap: 1px;
+    line-height: 13px;
+  }
+  .sheet {
+    bottom: 72px;
+    max-height: 70dvh;
+  }
+  .self .tile {
+    width: 92px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .reactions p {
+    animation: none;
   }
 }

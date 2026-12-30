@@ -104,3 +104,87 @@ it("explains that a room is full", async () => {
   expect(session.phase).toBe("done");
   expect(session.reason).toContain("full");
 });
+it("keeps trying while the server starts, then creates the room", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("location", { origin: "http://site.test" });
+    const request = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("asleep"))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValue(
+        Response.json({ room: "ABCDEF", host: "a".repeat(48) }),
+      );
+    vi.stubGlobal("fetch", request);
+    const session = new Session(
+      { stop: vi.fn() } as unknown as Capture,
+      () => {},
+      "http://signal.test",
+    );
+    const entering = session.enter("Host");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(session.phase).toBe("connecting");
+    expect(session.status).toContain("Starting the server");
+    await vi.advanceTimersByTimeAsync(8000);
+    await entering;
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(session.invite).toBe("http://site.test/call#ABCDEF");
+
+    // An open room sends traffic well within the 15-minute sleep limit.
+    const socket = FakeSocket.all[0];
+    const alive = () => socket.sent.filter((m) => m.includes("alive")).length;
+    await vi.advanceTimersByTimeAsync(10 * 60000);
+    expect(alive()).toBe(2);
+    session.end();
+    await vi.advanceTimersByTimeAsync(10 * 60000);
+    expect(alive()).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("does not retry a refused room, and stops retrying after leaving", async () => {
+  vi.useFakeTimers();
+  try {
+    const request = vi.fn(async () => new Response(null, { status: 429 }));
+    vi.stubGlobal("fetch", request);
+    const open = () =>
+      new Session(
+        { stop: vi.fn() } as unknown as Capture,
+        () => {},
+        "http://s",
+      );
+    const refused = open();
+    await refused.enter("Host");
+    expect(refused.phase).toBe("done");
+    expect(request).toHaveBeenCalledOnce();
+    request.mockRejectedValue(new TypeError("asleep"));
+    const left = open();
+    const entering = left.enter("Host");
+    await vi.advanceTimersByTimeAsync(100);
+    left.end();
+    await vi.advanceTimersByTimeAsync(60000);
+    await entering;
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("lets a guest wait for the server to start", async () => {
+  vi.useFakeTimers();
+  try {
+    const { session } = await joined();
+    for (let n = 0; n < 8; n++) {
+      FakeSocket.all.at(-1)!.onclose!({ code: 1006 });
+      expect(session.status).toContain("Starting the server");
+      await vi.advanceTimersByTimeAsync(9000);
+    }
+    expect(session.phase).toBe("connecting");
+    const socket = FakeSocket.all.at(-1)!;
+    socket.onmessage!({ data: JSON.stringify({ type: "waiting" }) });
+    expect(session.phase).toBe("waiting");
+    expect(session.status).toBe("");
+    session.end();
+  } finally {
+    vi.useRealTimers();
+  }
+});

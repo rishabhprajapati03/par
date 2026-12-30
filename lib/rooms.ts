@@ -67,7 +67,10 @@ export class Rooms {
     });
     return { room, host };
   }
-  private drop(member: Member | undefined, type: "declined" | "ended") {
+  private drop(
+    member: Member | undefined,
+    type: "declined" | "ended" | "removed",
+  ) {
     const ch = member?.channel;
     if (!ch) return;
     this.members.delete(ch);
@@ -96,8 +99,12 @@ export class Rooms {
       other.channel?.send({ type: "departed", epoch });
     }
   }
-  private removeGuest(r: Room, g: Member) {
-    this.drop(g, g.approved ? "ended" : "declined");
+  private removeGuest(
+    r: Room,
+    g: Member,
+    type: "declined" | "ended" | "removed" = g.approved ? "ended" : "declined",
+  ) {
+    this.drop(g, type);
     r.guests.delete(g.session);
     this.unlink(r, g);
     this.pending(r);
@@ -208,6 +215,7 @@ export class Rooms {
       return;
     }
     if (!current || msg.type === "auth") return deny();
+    if (msg.type === "alive") return;
     const { id, member } = current,
       r = this.rooms.get(id);
     if (!r || this.expired(id, r, Date.now())) return;
@@ -215,6 +223,11 @@ export class Rooms {
     if (msg.type === "leave") {
       if (host) this.finish(id, r);
       else this.removeGuest(r, member);
+    } else if (msg.type === "remove") {
+      if (!host) return deny();
+      const pair = r.pairs.get(msg.epoch);
+      const guest = pair?.includes(member) && pair.find((p) => p !== member);
+      if (guest) this.removeGuest(r, guest, "removed");
     } else if (msg.type === "decision") {
       if (!host) return deny();
       const guest = [...r.guests.values()].find(

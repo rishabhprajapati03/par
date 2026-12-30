@@ -11,7 +11,16 @@ export class Peer {
   private pending: RTCIceCandidateInit[] = [];
   private timer?: ReturnType<typeof setTimeout>;
   private closed = false;
-  private active = { front: false, rear: false, mic: false };
+  private active: Extract<Signal, { type: "activity" }>["activity"] = {
+    front: false,
+    rear: false,
+    mic: false,
+  };
+  // Our raised hand, sent with every activity update so late joiners see it.
+  hand = false;
+  get raised() {
+    return !!this.active.hand;
+  }
   private retries = 0;
   private manual = false;
   constructor(
@@ -148,12 +157,20 @@ export class Peer {
       if (t.direction !== "sendrecv") t.direction = "sendrecv";
       if (t.sender.track !== track) await t.sender.replaceTrack(track);
     }
+    this.announce();
+  }
+  announce() {
     const { front, rear, mic } = this.media.tracks;
     if (!this.closed)
       this.send({
         type: "activity",
         epoch: this.epoch,
-        activity: { front: !!front, rear: !!rear, mic: !!mic?.enabled },
+        activity: {
+          front: !!front,
+          rear: !!rear,
+          mic: !!mic?.enabled,
+          hand: this.hand,
+        },
       });
   }
   sync() {
@@ -161,7 +178,7 @@ export class Peer {
     this.enqueue(() => this.replace());
   }
   signal(m: Signal) {
-    if (m.epoch !== this.epoch) return;
+    if (m.epoch !== this.epoch || m.type === "reaction") return;
     this.enqueue(async () => {
       const pc = this.pc;
       if (m.type === "activity") {
