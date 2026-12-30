@@ -1,11 +1,10 @@
-import { publicOrigin, signalingOrigin } from "./lib/signaling-config";
+import { publicOrigin, signalingOrigin } from "./lib/config";
 import next from "next";
 import { createServer, get, IncomingMessage } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { Rooms, Channel } from "./lib/rooms";
 import { maxPeople, message } from "./lib/protocol";
 
-process.env.PARALLAX_WS = "1";
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
 const hostname = process.env.BIND_HOST || "127.0.0.1";

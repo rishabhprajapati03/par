@@ -1,4 +1,5 @@
 import { randomBytes, createHmac } from "node:crypto";
+import { stunUrls } from "./config";
 import { maxPeople } from "./protocol";
 import type { ClientMessage, Credentials, ServerMessage } from "./protocol";
 const key = () => randomBytes(24).toString("hex");
@@ -21,12 +22,11 @@ type Room = {
   expires: number;
   deadline: number;
   host?: Member;
-
   epoch: number;
 };
 function ice(expires: number) {
   const list: Extract<ServerMessage, { type: "start" }>["iceServers"] = [];
-  const stun = process.env.STUN_URLS ?? "stun:stun.l.google.com:19302";
+  const stun = stunUrls();
   if (stun) list.push({ urls: stun.split(",") });
   const secret = process.env.TURN_SECRET;
   if (secret && process.env.TURN_URLS) {
@@ -42,6 +42,7 @@ function ice(expires: number) {
 export class Rooms {
   rooms = new Map<string, Room>();
   members = new Map<Channel, { id: string; member: Member }>();
+
   constructor(
     private ttl = 3600000,
     // Phones pause pages in the background, so allow time to come back. The
@@ -49,9 +50,9 @@ export class Rooms {
     private grace = 120000,
     private hostGrace = 600000,
   ) {}
+
   create(): Credentials | null {
     if (this.rooms.size >= 2000) return null;
-
     const host = key();
     let room: string;
     do {
@@ -70,6 +71,7 @@ export class Rooms {
     });
     return { room, host };
   }
+
   private drop(
     member: Member | undefined,
     type: "declined" | "ended" | "removed",
@@ -80,12 +82,13 @@ export class Rooms {
     ch.send({ type });
     ch.close();
   }
+
   private finish(id: string, r: Room) {
     this.rooms.delete(id);
     this.drop(r.host, "ended");
-
     for (const g of r.guests.values()) this.drop(g, "ended");
   }
+
   private pending(r: Room) {
     const g = [...r.guests.values()].find((g) => !g.approved && g.channel);
     r.host?.channel?.send({
@@ -94,6 +97,7 @@ export class Rooms {
       name: g?.name,
     });
   }
+
   private unlink(r: Room, m: Member) {
     for (const [epoch, pair] of r.pairs) {
       if (!pair.includes(m)) continue;
@@ -102,6 +106,7 @@ export class Rooms {
       other.channel?.send({ type: "departed", epoch });
     }
   }
+
   private removeGuest(
     r: Room,
     g: Member,
@@ -112,6 +117,7 @@ export class Rooms {
     this.unlink(r, g);
     this.pending(r);
   }
+
   // Each epoch identifies one pair. Only the two endpoints can relay on it.
   private connect(r: Room, m: Member) {
     this.unlink(r, m);
@@ -142,6 +148,7 @@ export class Rooms {
     }
     if (!paired && m !== r.host) m.channel.send({ type: "offline" });
   }
+
   private expired(id: string, r: Room, now: number) {
     if (now >= r.expires || now >= (r.host?.until ?? r.deadline)) {
       this.finish(id, r);
@@ -151,9 +158,11 @@ export class Rooms {
       if (now >= g.until) this.removeGuest(r, g);
     return !this.rooms.has(id);
   }
+
   sweep(now = Date.now()) {
     for (const [id, r] of this.rooms) this.expired(id, r, now);
   }
+
   disconnect(ch: Channel) {
     const m = this.members.get(ch);
     if (!m) return;
@@ -162,7 +171,6 @@ export class Rooms {
     const r = this.rooms.get(m.id);
     m.member.until =
       Date.now() + (r?.host === m.member ? this.hostGrace : this.grace);
-
     if (!r) return;
     if (!m.member.approved) this.pending(r);
     else
@@ -172,6 +180,7 @@ export class Rooms {
             .find((p) => p !== m.member)
             ?.channel?.send({ type: "offline", epoch });
   }
+
   leave(id: string, token: string, session: string) {
     const r = this.rooms.get(id);
     if (!r) return;
@@ -180,6 +189,7 @@ export class Rooms {
     const g = r.guests.get(session);
     if (token === "guest" && g) this.removeGuest(r, g);
   }
+
   handle(ch: Channel, msg: ClientMessage) {
     const deny = () => {
       ch.send({ type: "unavailable" });
@@ -190,7 +200,6 @@ export class Rooms {
       const r = this.rooms.get(msg.room);
       if (!r || this.expired(msg.room, r, Date.now())) return deny();
       const host = msg.token === r.hostToken;
-
       if (!host && (msg.token !== "guest" || !r.host)) return deny();
       const old = host ? r.host : r.guests.get(msg.session);
       if (old && old.session !== msg.session) return deny();

@@ -1,13 +1,15 @@
 "use client";
-import { ManualSession } from "@/lib/manual";
-import { Exchange } from "./Exchange";
 import Link from "next/link";
-import { useState, useEffect, useRef } from "react";
-import { Header } from "@/components/Header";
-import { Inputs, Lens, Notice, useCapture } from "@/components/Preview";
-import { Call } from "@/components/Call";
-import { Session, parseInvite } from "@/lib/session";
+import { useEffect, useRef, useState } from "react";
+import { ManualSession } from "@/lib/manual";
 import { rejoin } from "@/lib/rejoin";
+import { parseInvite, Session } from "@/lib/session";
+import { Call } from "./Call";
+import { Exchange } from "./Exchange";
+import { Header } from "./Header";
+import { useCapture } from "./hooks";
+import { Inputs, Lens, Notice } from "./Preview";
+
 export default function Room({
   signalOrigin,
   stun,

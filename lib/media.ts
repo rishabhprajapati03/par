@@ -35,20 +35,31 @@ export class Capture {
   ids: Partial<Record<Side, string>> = {};
   busy = false;
   single = false;
+  message = "";
+  quality: Quality = "Auto";
   private autoHeight = 720;
+  private muteTimer?: ReturnType<typeof setTimeout>;
+  private generation = 0;
+  private lost = new Set<Side | "mic">();
+  private choosing = false;
+
+  constructor(public change: () => void) {}
+
   private get height() {
     return Number(this.quality) || this.autoHeight;
   }
+
   private trying() {
     this.message = "Turning on both cameras…";
     this.change();
   }
-  private muteTimer?: ReturnType<typeof setTimeout>;
+
   private fallback() {
     this.single = true;
     this.message = oneCamera;
     this.restore();
   }
+
   // Two cameras may have needed a lower size. One alone can use full quality.
   private restore() {
     if (this.autoHeight === 720) return;
@@ -59,14 +70,17 @@ export class Capture {
         // The camera keeps working at its current size.
       });
   }
+
   // The device could not keep both cameras on, and the user has not seen it.
   get limited() {
     return this.message.includes(oneCamera);
   }
+
   dismiss() {
     this.message = "";
     this.change();
   }
+
   private checkCameras() {
     clearTimeout(this.muteTimer);
     const { front, rear } = this.tracks;
@@ -105,11 +119,7 @@ export class Capture {
       this.change();
     }, 3000);
   }
-  message = "";
-  quality: Quality = "Auto";
-  private generation = 0;
-  private lost = new Set<Side | "mic">();
-  constructor(public change: () => void) {}
+
   private release(slot: Slot) {
     const track = this.tracks[slot];
     if (track) {
@@ -122,6 +132,7 @@ export class Capture {
     }
     delete this.tracks[slot];
   }
+
   stop() {
     this.generation++;
     for (const s of [...sides, "mic", "screen"] as const) this.release(s);
@@ -134,6 +145,7 @@ export class Capture {
     this.busy = false;
     this.change();
   }
+
   private async get(options: MediaStreamConstraints, g: number) {
     const stream = await navigator.mediaDevices.getUserMedia(options);
     if (this.generation !== g) {
@@ -142,6 +154,7 @@ export class Capture {
     }
     return stream;
   }
+
   private attach(slot: Side | "mic", track: MediaStreamTrack) {
     this.tracks[slot] = track;
     if (slot !== "mic") {
@@ -166,6 +179,7 @@ export class Capture {
     };
     this.change();
   }
+
   private async camera(side: Side, g: number) {
     const id = this.ids[side];
     const stream = await this.get(
@@ -203,12 +217,14 @@ export class Capture {
       this.devices = await this.cameras();
     }
   }
+
   private async cameras() {
     const inputs = await navigator.mediaDevices
       .enumerateDevices()
       .catch(() => []);
     return inputs.filter((d) => d.kind === "videoinput");
   }
+
   private async initialStream(g: number): Promise<MediaStream> {
     try {
       return await this.get(
@@ -234,6 +250,7 @@ export class Capture {
       return this.initialStream(g);
     }
   }
+
   private async dual(primary: Side, g: number) {
     // Lower the active camera before requesting the second camera again.
     const attempts =
@@ -288,6 +305,7 @@ export class Capture {
       await this.camera(primary, g);
     }
   }
+
   // Bring back what the phone interrupted while the page was in the background.
   async recover() {
     const g = this.generation;
@@ -306,7 +324,7 @@ export class Capture {
       if (!this.tracks[slot]) await this.toggle(slot);
     }
   }
-  private choosing = false;
+
   async share() {
     if (this.tracks.screen) {
       this.release("screen");
@@ -341,6 +359,7 @@ export class Capture {
     }
     this.change();
   }
+
   // After a refresh, wants says which devices were on, so none opens by surprise.
   async start(
     single = false,
@@ -408,6 +427,7 @@ export class Capture {
       }
     }
   }
+
   async toggle(slot: Side | "mic", swap = false) {
     if (this.busy) return;
     const g = this.generation;
@@ -451,6 +471,7 @@ export class Capture {
       }
     }
   }
+
   async setQuality(value: Quality) {
     this.quality = value;
     this.message = "";

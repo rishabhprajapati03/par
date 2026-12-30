@@ -28,6 +28,17 @@ function next(s: WebSocket) {
     ([data]) => JSON.parse(data.toString()) as ServerMessage,
   );
 }
+// Skips other messages, such as the request list that follows an approval.
+function until(s: WebSocket, type: ServerMessage["type"]) {
+  return new Promise<void>((resolve) => {
+    const check = (data: Buffer) => {
+      if (JSON.parse(data.toString()).type !== type) return;
+      s.off("message", check);
+      resolve();
+    };
+    s.on("message", check);
+  });
+}
 function write(s: WebSocket, data: object) {
   s.send(JSON.stringify(data));
 }
@@ -90,9 +101,9 @@ it("protects approval, rejects a wrong guest token, resumes with new epoch and d
   write(a, { type: "decision", request: request.request, allow: true });
   for (const start of starts)
     expect(await start).toMatchObject({ type: "start", epoch: 1 });
-  const offline = next(a);
+  const offline = until(a, "offline");
   d.close();
-  expect((await offline).type).toBe("offline");
+  await offline;
   const e = await connect(),
     resume = next(a);
   expect(await auth(e, room, invite)).toMatchObject({

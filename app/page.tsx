@@ -13,7 +13,7 @@ import {
 import { Logo } from "@/components/Header";
 import { JoinCode } from "@/components/JoinCode";
 import { maxPeople } from "@/lib/protocol";
-import { signalingOrigin } from "@/lib/signaling-config";
+import { signalingOrigin } from "@/lib/config";
 
 const features = [
   {

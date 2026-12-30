@@ -1,5 +1,5 @@
-import { Quality } from "./media";
-export type Metrics = { available?: number; loss: number; rtt: number };
+import type { Quality } from "./media";
+type Metrics = { available?: number; loss: number; rtt: number };
 // Every connection sends its own copy, so all of them share one upload total.
 // It never limits a call between two people.
 const total = 6000;

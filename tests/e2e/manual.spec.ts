@@ -123,12 +123,11 @@ test("the join form rejects bad links and an invalid packet never starts sending
   expect(await stopped(page)).toBe(true);
 });
 
-test("a guest can switch a single camera after waiting for the host", async ({
+test("a guest can switch cameras after the host replies slowly", async ({
   page,
   browser,
 }) => {
-  const delay = Number(process.env.REPLY_DELAY_MS || 0);
-  test.setTimeout(45000 + delay);
+  test.setTimeout(90000);
   const guest = await browser.newPage();
   await preview(page, "/call#create", "Host", true);
   await preview(
@@ -138,7 +137,8 @@ test("a guest can switch a single camera after waiting for the host", async ({
     true,
   );
   const code = await guest.getByLabel("Your reply code").inputValue();
-  if (delay) await page.waitForTimeout(delay);
+  // Long enough for idle network routes to expire while people swap codes.
+  await page.waitForTimeout(40000);
   await page.getByLabel("Guest reply code").fill(code);
   await page.getByText("Next", { exact: true }).click();
   await page.getByText("Start", { exact: true }).click();

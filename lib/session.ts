@@ -1,4 +1,4 @@
-import { Capture, Tracks } from "./media";
+import type { Capture, Tracks } from "./media";
 import type {
   ClientMessage,
   Credentials,
@@ -44,6 +44,38 @@ export class Session {
   phase: "preview" | "connecting" | "waiting" | "call" | "done" = "preview";
   peer?: Peer;
   participants = new Map<number, Participant>();
+  hand = false;
+  reactions: { id: number; name: string; emoji: Emoji }[] = [];
+  // Kept in memory only. People who join later do not see earlier messages.
+  messages: { id: number; name: string; text: string; own: boolean }[] = [];
+  remote: Tracks = {};
+  status = "";
+  reason = "";
+  invite = "";
+  request?: string;
+  other = "";
+  started = 0;
+  closes = 0;
+  private reacted = 0;
+  private socket?: WebSocket;
+  private auth?: Extract<ClientMessage, { type: "auth" }>;
+  private retry?: ReturnType<typeof setTimeout>;
+  private deadline = 0;
+  private attempts = 0;
+  private failures = 0;
+  private reached = false;
+  private slow?: ReturnType<typeof setTimeout>;
+  private alive?: ReturnType<typeof setInterval>;
+  private offline = false;
+  private disposed = false;
+  private controller?: AbortController;
+
+  constructor(
+    protected media: Capture,
+    protected change: () => void,
+    private signalOrigin = "",
+  ) {}
+
   get callers() {
     return this.participants.size
       ? [...this.participants.entries()]
@@ -61,6 +93,7 @@ export class Session {
           ]
         : [];
   }
+
   // One unreachable person must not hide that the rest of the call works.
   private summarize() {
     if (this.offline || this.socket?.readyState !== WebSocket.OPEN) return;
@@ -69,13 +102,13 @@ export class Session {
       all.find((s) => !["Connected", unreachable, away].includes(s)) ??
       (all.includes("Connected") ? "Connected" : (all[0] ?? ""));
   }
+
   private resetPeers() {
     for (const p of this.participants.values()) p.peer.close();
     this.participants.clear();
     this.peer = undefined;
   }
 
-  hand = false;
   raise() {
     this.hand = !this.hand;
     for (const [, { peer }] of this.callers) {
@@ -84,8 +117,7 @@ export class Session {
     }
     this.change();
   }
-  reactions: { id: number; name: string; emoji: Emoji }[] = [];
-  private reacted = 0;
+
   protected show(name: string, emoji: Emoji) {
     const id = ++this.reacted;
     this.reactions = [...this.reactions.slice(-11), { id, name, emoji }];
@@ -95,52 +127,30 @@ export class Session {
       this.change();
     }, 4000);
   }
+
   react(emoji: Emoji) {
     for (const epoch of this.participants.keys())
       this.send({ type: "reaction", epoch, emoji });
     this.show("You", emoji);
   }
-  // Kept in memory only. People who join later do not see earlier messages.
-  messages: { id: number; name: string; text: string; own: boolean }[] = [];
+
   protected hear(name: string, text: string, own = false) {
     const id = (this.messages.at(-1)?.id ?? 0) + 1;
     this.messages = [...this.messages.slice(-199), { id, name, text, own }];
     this.change();
   }
+
   protected deliver(text: string) {
     for (const { peer } of this.participants.values()) peer.say(text);
   }
+
   say(value: string) {
     const text = value.trim().slice(0, 500);
     if (!text) return;
     this.deliver(text);
     this.hear("You", text, true);
   }
-  remote: Tracks = {};
-  status = "";
-  reason = "";
-  invite = "";
-  request?: string;
-  other = "";
-  started = 0;
-  closes = 0;
-  private socket?: WebSocket;
-  private auth?: Extract<ClientMessage, { type: "auth" }>;
-  private retry?: ReturnType<typeof setTimeout>;
-  private deadline = 0;
-  private attempts = 0;
-  private failures = 0;
-  private reached = false;
-  private slow?: ReturnType<typeof setTimeout>;
-  private alive?: ReturnType<typeof setInterval>;
-  private offline = false;
-  private disposed = false;
-  private controller?: AbortController;
-  constructor(
-    protected media: Capture,
-    protected change: () => void,
-    private signalOrigin = "",
-  ) {}
+
   // The first request can fail or hang while the server starts.
   private async create(signal: AbortSignal): Promise<Credentials> {
     while (true) {
@@ -158,6 +168,7 @@ export class Session {
       if (signal.aborted) throw Error();
     }
   }
+
   async enter(name: string, code?: string) {
     if (this.phase !== "preview") return;
     this.phase = "connecting";
@@ -196,6 +207,7 @@ export class Session {
         this.end("Couldn’t start the call. Please try again.");
     }
   }
+
   private open({ name, session, room, token }: Rejoin) {
     this.auth = { type: "auth", name, session, room, token };
     rejoin.save({ name, session, room, token });
@@ -203,6 +215,7 @@ export class Session {
     clearInterval(this.alive);
     this.alive = setInterval(() => this.send({ type: "alive" }), 240000);
   }
+
   // Return to a call after a refresh, or after the phone reloaded the page.
   resume(saved: Rejoin) {
     if (this.phase !== "preview") return;
@@ -215,11 +228,13 @@ export class Session {
     if (saved.devices) rejoin.devices(saved.devices);
     this.change();
   }
+
   // Give up a call that this tab held earlier, without joining it again.
   abandon({ room, token, session }: Rejoin) {
     rejoin.clear();
     this.hangUp([room, token, session]);
   }
+
   private hangUp(proof: string[]) {
     void fetch(this.signalOrigin + "/api/leave", {
       method: "POST",
@@ -231,6 +246,7 @@ export class Session {
       /* grace period covers total loss of connectivity */
     });
   }
+
   // The page is visible or online again, so reconnect without waiting.
   wake() {
     if (!this.auth || this.disposed) return;
@@ -239,10 +255,12 @@ export class Session {
     clearTimeout(this.retry);
     this.connect();
   }
+
   send(m: ClientMessage) {
     if (this.socket?.readyState === WebSocket.OPEN)
       this.socket.send(JSON.stringify(m));
   }
+
   private connect() {
     if (!this.auth || this.disposed) return;
     const ws = (this.socket = new WebSocket(
@@ -294,6 +312,7 @@ export class Session {
       );
     };
   }
+
   private handle(m: ServerMessage) {
     switch (m.type) {
       case "unavailable":
@@ -406,6 +425,7 @@ export class Session {
     }
     this.change();
   }
+
   end(reason = "You left the call.") {
     if (this.disposed && this.phase === "done") return;
     this.dispose();
@@ -414,6 +434,7 @@ export class Session {
     this.reason = reason;
     this.change();
   }
+
   dispose() {
     this.disposed = true;
     this.controller?.abort();

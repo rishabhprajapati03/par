@@ -33,6 +33,7 @@ export class ManualSession extends Session {
   private abort?: AbortController;
   private answer?: Packet;
   private guest = false;
+
   constructor(
     media: Capture,
     change: () => void,
@@ -40,6 +41,7 @@ export class ManualSession extends Session {
   ) {
     super(media, change);
   }
+
   override async enter(name: string, code?: string) {
     if (this.phase !== "preview") return;
     this.phase = "connecting";
@@ -139,6 +141,7 @@ export class ManualSession extends Session {
         );
     }
   }
+
   async review(code: string) {
     const packet = await decode(code.trim(), "answer");
     if (
@@ -152,20 +155,24 @@ export class ManualSession extends Session {
     this.other = packet.name;
     this.change();
   }
+
   override react(emoji: Emoji) {
     if (this.channel?.readyState === "open")
       this.channel.send(JSON.stringify({ type: "reaction", epoch: 1, emoji }));
     this.show("You", emoji);
   }
+
   protected override deliver(text: string) {
     if (this.channel?.readyState === "open")
       this.channel.send(JSON.stringify({ type: "chat", text }));
   }
+
   decline() {
     this.answer = undefined;
     this.other = "";
     this.change();
   }
+
   async accept() {
     if (
       this.phase !== "waiting" ||
@@ -193,6 +200,7 @@ export class ManualSession extends Session {
       this.end("That code didn’t work. Start a new call.");
     }
   }
+
   private connected(pc: RTCPeerConnection, channel: RTCDataChannel) {
     if (this.connection !== pc || this.peer) return;
     if (Date.now() >= this.expires || (!this.guest && !this.answer))
@@ -223,6 +231,7 @@ export class ManualSession extends Session {
     );
     this.change();
   }
+
   override dispose() {
     this.abort?.abort();
     clearTimeout(this.expiry);

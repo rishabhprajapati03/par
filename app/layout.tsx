@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/manrope/index.css";
 import "./globals.css";
 import { Wake } from "@/components/Wake";
-import { signalingOrigin } from "@/lib/signaling-config";
+import { signalingOrigin } from "@/lib/config";
 export const dynamic = "force-dynamic";
 const description =
   "Start a video call and share the link. No app or account needed.";

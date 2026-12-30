@@ -1,8 +1,11 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
-  testIgnore:
-    process.env.PARALLAX_WS === "1" ? "**/manual.spec.ts" : "**/call.spec.ts",
+  // Each project needs a server that runs in the matching mode.
+  projects: [
+    { name: "rooms", testIgnore: "**/manual.spec.ts" },
+    { name: "manual", testIgnore: "**/call.spec.ts" },
+  ],
   workers: 1,
   timeout: 45000,
   expect: { timeout: 12000 },

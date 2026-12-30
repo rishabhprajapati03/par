@@ -148,10 +148,6 @@ test("starting a call needs only a name, then waits on the call screen", async (
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
-    if (process.env.SCREENSHOTS)
-      await page.screenshot({
-        path: process.env.SCREENSHOTS + "/lobby" + width + ".png",
-      });
   }
   await page.getByPlaceholder("Your name").fill("Host");
   await page.getByText("Start call").click();
@@ -168,10 +164,6 @@ test("starting a call needs only a name, then waits on the call screen", async (
     await expect(page.getByLabel(/Copy code/)).toBeInViewport();
     await expect(page.getByText("End call")).toBeInViewport();
     expect(await fits(page)).toBe(true);
-    if (process.env.SCREENSHOTS)
-      await page.screenshot({
-        path: process.env.SCREENSHOTS + "/waiting" + width + ".png",
-      });
   }
   const link = await page.getByLabel("Call link").inputValue();
   await page.getByLabel("Close", { exact: true }).click();
@@ -227,8 +219,6 @@ test("explains when a phone cannot add its second camera during a call", async (
   await camera(page, "Back", false).click();
   await expect(popup).toContainText("Your front camera is still on");
   const shown = Date.now();
-  if (process.env.SCREENSHOTS)
-    await page.screenshot({ path: process.env.SCREENSHOTS + "/limit.png" });
   await expect(guest.locator("video")).toHaveCount(2);
   await expect(popup).toHaveCount(0);
   const waited = Date.now() - shown;
@@ -262,11 +252,6 @@ test("home and invitation form fit narrow and wide screens", async ({
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
-    if (process.env.SCREENSHOTS)
-      await page.screenshot({
-        path: "/tmp/parallax" + width + ".jpg",
-        fullPage: true,
-      });
   }
   // A wrong code says so in place, and a real one opens the call.
   const code = page.getByLabel("Call code or link");
@@ -905,11 +890,6 @@ test("chats privately, shares a screen and keeps a small window", async ({
   await expect(guest.locator(".messages p")).toHaveText(
     "HostHello <b>there</b>",
   );
-  if (process.env.SCREENSHOTS)
-    await guest.screenshot({
-      path: process.env.SCREENSHOTS + "/chat.png",
-      animations: "disabled",
-    });
   await guest.getByLabel("Message", { exact: true }).fill("Hi");
   await guest.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.locator(".messages p")).toHaveCount(2);
@@ -931,8 +911,6 @@ test("chats privately, shares a screen and keeps a small window", async ({
         .evaluate((v) => (v as HTMLVideoElement).videoWidth),
     )
     .toBe(1280);
-  if (process.env.SCREENSHOTS)
-    await guest.screenshot({ path: process.env.SCREENSHOTS + "/screen.png" });
   await guest.getByLabel("Show everyone").click();
   await expect(guest.locator(".feeds .tile:visible")).toHaveCount(2);
   // On a narrow screen, sharing moves into More so that every button fits.

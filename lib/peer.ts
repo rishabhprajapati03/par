@@ -1,5 +1,6 @@
-import { Capture, Slot, Tracks } from "./media";
-import { chat, Signal } from "./protocol";
+import type { Capture, Slot, Tracks } from "./media";
+import { chat } from "./protocol";
+import type { Signal } from "./protocol";
 import { Monitor } from "./quality";
 const slots: Slot[] = ["front", "rear", "mic", "screen"];
 const kind = (slot: Slot) => (slot === "mic" ? "audio" : "video");
@@ -23,6 +24,10 @@ export function protectVoice(pc: RTCPeerConnection) {
 export class Peer {
   pc: RTCPeerConnection;
   monitor = new Monitor();
+  // Our raised hand, sent with every activity update so late joiners see it.
+  hand = false;
+  // Text from the other person.
+  heard: (text: string) => void = () => {};
   private queue = Promise.resolve();
   private ignored = false;
   private making = false;
@@ -34,43 +39,11 @@ export class Peer {
     rear: false,
     mic: false,
   };
-  // Our raised hand, sent with every activity update so late joiners see it.
-  hand = false;
-  get raised() {
-    return !!this.active.hand;
-  }
-  // Text from the other person.
-  heard: (text: string) => void = () => {};
   private channel?: RTCDataChannel;
   private received = { count: 0, until: 0 };
-  private listen() {
-    if (this.channel) return;
-    this.channel = this.pc.createDataChannel("chat", {
-      negotiated: true,
-      id: 0,
-    });
-    this.channel.onmessage = ({ data }) => {
-      if (Date.now() > this.received.until)
-        this.received = { count: 0, until: Date.now() + 10000 };
-      if (
-        ++this.received.count > 60 ||
-        typeof data !== "string" ||
-        data.length > 4096
-      )
-        return;
-      try {
-        this.heard(chat.parse(JSON.parse(data)).text);
-      } catch {
-        // Ignore anything that is not a chat message.
-      }
-    };
-  }
-  say(text: string) {
-    if (this.channel?.readyState === "open")
-      this.channel.send(JSON.stringify({ type: "chat", text }));
-  }
   private retries = 0;
   private manual = false;
+
   constructor(
     private polite: boolean,
     private epoch: number,
@@ -133,6 +106,39 @@ export class Peer {
     }
     this.connection();
   }
+
+  get raised() {
+    return !!this.active.hand;
+  }
+
+  private listen() {
+    if (this.channel) return;
+    this.channel = this.pc.createDataChannel("chat", {
+      negotiated: true,
+      id: 0,
+    });
+    this.channel.onmessage = ({ data }) => {
+      if (Date.now() > this.received.until)
+        this.received = { count: 0, until: Date.now() + 10000 };
+      if (
+        ++this.received.count > 60 ||
+        typeof data !== "string" ||
+        data.length > 4096
+      )
+        return;
+      try {
+        this.heard(chat.parse(JSON.parse(data)).text);
+      } catch {
+        // Ignore anything that is not a chat message.
+      }
+    };
+  }
+
+  say(text: string) {
+    if (this.channel?.readyState === "open")
+      this.channel.send(JSON.stringify({ type: "chat", text }));
+  }
+
   private connection() {
     if (this.closed) return;
     const pc = this.pc;
@@ -166,6 +172,7 @@ export class Peer {
             : 12000,
       );
   }
+
   private enqueue(work: () => Promise<void>) {
     this.queue = this.queue
       .then(() => {
@@ -175,6 +182,7 @@ export class Peer {
         if (!this.closed) this.fail();
       });
   }
+
   private async describe() {
     await this.pc.setLocalDescription();
     const d = this.pc.localDescription;
@@ -185,6 +193,7 @@ export class Peer {
         description: { type: d.type, sdp: d.sdp },
       });
   }
+
   private publish() {
     if (this.closed) return;
     const tracks: Tracks = {};
@@ -193,6 +202,7 @@ export class Peer {
     });
     this.receive(tracks);
   }
+
   private async replace() {
     const ts = this.pc.getTransceivers();
     if (!ts.length) return;
@@ -208,6 +218,7 @@ export class Peer {
     }
     this.announce();
   }
+
   announce() {
     const { front, rear, mic, screen } = this.media.tracks;
     if (!this.closed)
@@ -223,9 +234,11 @@ export class Peer {
         },
       });
   }
+
   sync() {
     this.enqueue(() => this.replace());
   }
+
   signal(m: Signal) {
     if (m.epoch !== this.epoch || m.type === "reaction") return;
     this.enqueue(async () => {
@@ -265,6 +278,7 @@ export class Peer {
       this.publish();
     });
   }
+
   close() {
     this.closed = true;
     clearTimeout(this.timer);
