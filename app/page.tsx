@@ -1,114 +1,131 @@
-import { maxPeople } from "@/lib/protocol";
-import { signalingOrigin } from "@/lib/signaling-config";
+import Link from "next/link";
 import {
+  Hand,
+  Lock,
+  MessageCircle,
+  Mic,
+  Phone,
+  ScreenShare,
+  SwitchCamera,
+  UserCheck,
   Video,
-  Link2,
-  ShieldCheck,
-  ScanLine,
-  Layers2,
-  LockKeyhole,
-  AudioLines,
-  ArrowUpRight,
-  UserRoundCheck,
-  Camera,
 } from "lucide-react";
 import { Logo } from "@/components/Header";
+import { JoinCode } from "@/components/JoinCode";
+import { maxPeople } from "@/lib/protocol";
+import { signalingOrigin } from "@/lib/config";
+
 const features = [
   {
-    icon: Layers2,
-    title: "Dual-camera video",
-    text: "Share two live angles on supported devices.",
+    icon: SwitchCamera,
+    title: "Front and back camera together",
+    text: "Show your face and what you’re looking at.",
   },
   {
-    icon: LockKeyhole,
-    title: "Private by design",
-    text: "Encrypted media with no recordings.",
+    icon: ScreenShare,
+    title: "Screen sharing",
+    text: "Share a window or your whole screen from a computer.",
   },
   {
-    icon: UserRoundCheck,
-    title: "Host approval",
-    text: "You decide who enters your room.",
+    icon: MessageCircle,
+    title: "Chat",
+    text: "Send messages without interrupting anyone.",
+  },
+  {
+    icon: Hand,
+    title: "Reactions and raised hands",
+    text: "Get noticed without talking over people.",
+  },
+  {
+    icon: UserCheck,
+    title: "You decide who joins",
+    text: "Nobody gets in until you say so.",
+  },
+  {
+    icon: Lock,
+    title: "Private",
+    text: "Calls are encrypted and never recorded by us.",
   },
 ];
 export default function Home() {
   const group = !!signalingOrigin();
   return (
     <div className="home">
-      <header className="shell flex items-center justify-between py-6 md:py-8">
+      <header className="shell py-6">
         <Logo />
-        <a className="testlink" href="/test">
-          <ScanLine size={19} /> Camera test <ArrowUpRight size={16} />
-        </a>
       </header>
       <main className="shell">
         <div className="hero">
           <div>
-            <div className="eyebrow">
-              <span>
-                <Camera size={16} strokeWidth={2.4} />
-              </span>{" "}
-              Dual-camera calling
-            </div>
-            <h1>
-              One call.
-              <br />
-              <span>Two views.</span>
-            </h1>
+            <h1>Video calls that start with a link</h1>
             <p className="sub">
               {group
-                ? `Invite up to ${maxPeople - 1} guests with a short link. Everyone can share both cameras at the same time.`
-                : "Share your face and what you see with both cameras live in one private call."}
+                ? `Talk with up to ${maxPeople - 1} other people. No app or account needed.`
+                : "Call anyone from your browser. No app or account needed."}
             </p>
-            <div className="flex gap-3 mt-8 actions">
+            <div className="actions">
               <a href="/call#create" className="btn">
                 <Video size={21} /> Start call
               </a>
-              <a href="/call#join" className="btn alt">
-                <Link2 size={21} /> Join call
-              </a>
-            </div>
-            <div className="flex gap-2 items-center mt-5 text-sm text-[#9aabb5] font-medium">
-              <ShieldCheck size={17} /> No account or download needed
+              {group ? (
+                <JoinCode />
+              ) : (
+                <a href="/call#join" className="btn alt">
+                  Join call
+                </a>
+              )}
             </div>
           </div>
           <div
             className="demo"
             role="img"
-            aria-label="Example rear camera showing a mountain lake with a front camera view of a traveler"
+            aria-label="A group video call with three people"
           >
-            <div className="photo lake">
-              <span className="chip">
-                <i className="dot" />
-                Rear camera
-              </span>
-              <span className="wave">
-                <AudioLines size={20} />
-              </span>
+            <div className="photo wide-photo person-photo">
+              <span className="chip label">Maya</span>
             </div>
-            <div className="photo selfie">
-              <span className="chip">
-                <i className="dot" />
-                Front camera
-              </span>
+            <div className="photo lake">
+              <span className="chip label">Maya · Back</span>
+            </div>
+            <div className="photo initial">
+              <b>S</b>
+              <span className="chip label">Sam</span>
+            </div>
+            <div className="demo-bar">
+              <i>
+                <Mic size={18} />
+              </i>
+              <i>
+                <Video size={18} />
+              </i>
+              <i>
+                <MessageCircle size={18} />
+              </i>
+              <i className="end">
+                <Phone size={18} />
+              </i>
             </div>
           </div>
         </div>
-        <div className="features">
-          {features.map(({ title, text, icon: Icon }) => (
-            <section className="flex gap-4" key={title}>
-              <div className="feature-icon">
-                <Icon size={23} />
-              </div>
-              <div>
-                <h2 className="text-lg font-extrabold tracking-tight">
-                  {title}
-                </h2>
-                <p className="sub mt-1 text-[15px]">{text}</p>
-              </div>
-            </section>
-          ))}
-        </div>
+        <section className="features" aria-labelledby="features">
+          <h2 id="features">In every call</h2>
+          <ul>
+            {features.map(({ title, text, icon: Icon }) => (
+              <li key={title}>
+                <Icon size={22} aria-hidden />
+                <div>
+                  <h3>{title}</h3>
+                  <p className="sub">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       </main>
+      <footer className="shell">
+        <span>Gossip</span>
+        <Link href="/test">Test your camera</Link>
+      </footer>
     </div>
   );
 }

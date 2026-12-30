@@ -10,7 +10,7 @@ const description = z.strictObject({
 const candidate = z.strictObject({
   candidate: z.string().startsWith("candidate:").max(2048),
   sdpMid: z.string().max(32).nullable(),
-  sdpMLineIndex: z.number().int().min(0).max(2).nullable(),
+  sdpMLineIndex: z.number().int().min(0).max(4).nullable(),
   usernameFragment: z.string().max(256).nullable().optional(),
 });
 const activity = z.strictObject({
@@ -18,9 +18,15 @@ const activity = z.strictObject({
   rear: z.boolean(),
   mic: z.boolean(),
   hand: z.boolean().optional(),
+  screen: z.boolean().optional(),
 });
 export const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 export type Emoji = (typeof emojis)[number];
+// Text travels between browsers on a data channel and never reaches the server.
+export const chat = z.strictObject({
+  type: z.literal("chat"),
+  text: z.string().trim().min(1).max(500),
+});
 const signals = [
   z.strictObject({ type: z.literal("description"), ...base, description }),
   z.strictObject({ type: z.literal("candidate"), ...base, candidate }),
@@ -83,15 +89,13 @@ export const serverMessage = z.discriminatedUnion("type", [
     remaining: z.number().int().nonnegative(),
   }),
   z.strictObject({ type: z.literal("departed"), ...base }),
+  // Without an epoch, nobody else is reachable. With one, that person dropped.
   z.strictObject({
-    type: z.enum([
-      "unavailable",
-      "full",
-      "removed",
-      "ended",
-      "declined",
-      "offline",
-    ]),
+    type: z.literal("offline"),
+    epoch: base.epoch.optional(),
+  }),
+  z.strictObject({
+    type: z.enum(["unavailable", "full", "removed", "ended", "declined"]),
   }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessage>;

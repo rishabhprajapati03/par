@@ -12,9 +12,9 @@ test("fallback and switching", async ({ page }) => {
   await simulate(page, true);
   await page.goto("/test");
   await page.getByText("Start camera test").click();
-  await expect(page.getByText(/Single camera mode/)).toBeVisible();
-  await page.getByRole("button", { name: "Switch", exact: true }).click();
-  await expect(page.getByText("rear · Live")).toBeVisible();
+  await expect(page.getByText(/Only one camera can be on/)).toBeVisible();
+  await page.getByRole("button", { name: "Flip", exact: true }).click();
+  await expect(page.getByText("Back · Live")).toBeVisible();
   await page.getByText("Stop test").click();
   expect(await stopped(page)).toBe(true);
 });
@@ -24,12 +24,12 @@ test("reports frozen and muted previews and interrupted tracks", async ({
   await simulate(page);
   await page.goto("/test");
   await page.getByText("Start camera test").click();
-  await expect(page.getByText("rear · Live")).toBeVisible();
+  await expect(page.getByText("Back · Live")).toBeVisible();
   await page
     .locator("video")
     .last()
     .evaluate((el) => (el as HTMLVideoElement).pause());
-  await expect(page.getByText("rear · Frozen")).toBeVisible();
+  await expect(page.getByText("Back · Frozen")).toBeVisible();
   await page
     .locator("video")
     .first()
@@ -39,7 +39,7 @@ test("reports frozen and muted previews and interrupted tracks", async ({
       ).getVideoTracks()[0];
       Object.defineProperty(t, "muted", { value: true });
     });
-  await expect(page.getByText("front · Muted")).toBeVisible();
+  await expect(page.getByText("Front · Muted")).toBeVisible();
   await page
     .locator("video")
     .first()
@@ -49,7 +49,7 @@ test("reports frozen and muted previews and interrupted tracks", async ({
       ).getVideoTracks()[0];
       t.dispatchEvent(new Event("ended"));
     });
-  await expect(page.getByText(/Camera interrupted/)).toBeVisible();
+  await expect(page.getByText(/camera stopped/)).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   expect(await stopped(page)).toBe(true);
 });
@@ -58,9 +58,9 @@ test("one-camera preference skips the second capture and switches in both direct
 }) => {
   await simulate(page);
   await page.goto("/test");
-  await page.getByLabel("Start with one camera").check();
+  await page.getByLabel("Use one camera only").check();
   await page.getByText("Start camera test").click();
-  await expect(page.getByText("front · Live")).toBeVisible();
+  await expect(page.getByText("Front · Live")).toBeVisible();
   expect(
     await page.evaluate(
       () =>
@@ -69,8 +69,8 @@ test("one-camera preference skips the second capture and switches in both direct
         ).length,
     ),
   ).toBe(1);
-  for (const side of ["rear", "front"]) {
-    await page.getByRole("button", { name: "Switch", exact: true }).click();
+  for (const side of ["Back", "Front"]) {
+    await page.getByRole("button", { name: "Flip", exact: true }).click();
     await expect(page.getByText(side + " · Live")).toBeVisible();
     await expect(page.locator("video")).toHaveCount(1);
   }
@@ -83,7 +83,7 @@ test("a persistent camera mute keeps the working lens and releases the muted one
   await simulate(page);
   await page.goto("/test");
   await page.getByText("Start camera test").click();
-  await expect(page.getByText("rear · Live")).toBeVisible();
+  await expect(page.getByText("Back · Live")).toBeVisible();
   await page
     .locator("video")
     .first()
@@ -94,11 +94,11 @@ test("a persistent camera mute keeps the working lens and releases the muted one
       Object.defineProperty(track, "muted", { value: true });
       track.dispatchEvent(new Event("mute"));
     });
-  await expect(page.getByText(/Single camera mode/)).toBeVisible();
-  await expect(page.getByText("rear · Live")).toBeVisible();
+  await expect(page.getByText(/Only one camera can be on/)).toBeVisible();
+  await expect(page.getByText("Back · Live")).toBeVisible();
   await expect(page.locator("video")).toHaveCount(1);
-  await page.getByRole("button", { name: "Switch", exact: true }).click();
-  await expect(page.getByText("front · Live")).toBeVisible();
+  await page.getByRole("button", { name: "Flip", exact: true }).click();
+  await expect(page.getByText("Front · Live")).toBeVisible();
   await page.getByText("Stop test").click();
   expect(await stopped(page)).toBe(true);
 });
@@ -122,8 +122,7 @@ test("dual capture recovers at 360p after two resource failures", async ({
   });
   await page.goto("/test");
   await page.getByText("Start camera test").click();
-  await expect(page.getByText(/Targeting 360p · 15 fps/)).toBeVisible();
-  for (const lens of ["front", "rear"])
+  for (const lens of ["Front", "Back"])
     await expect(page.getByText(lens + " · Live")).toBeVisible();
   await page.getByText("Stop test").click();
   expect(await stopped(page)).toBe(true);

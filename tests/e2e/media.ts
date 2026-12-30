@@ -60,3 +60,6 @@ export const deny = (page: Page) =>
       throw new DOMException("Denied", "NotAllowedError");
     };
   });
+// A camera button in the state it must have before the test uses it.
+export const camera = (page: Page, side: "Front" | "Back", on: boolean) =>
+  page.getByRole("button", { name: side + " camera", pressed: on });

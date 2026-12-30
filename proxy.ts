@@ -1,4 +1,4 @@
-import { signalingOrigin } from "@/lib/signaling-config";
+import { signalingOrigin } from "@/lib/config";
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 

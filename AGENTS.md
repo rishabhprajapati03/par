@@ -16,8 +16,50 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-# Parallax development
+# Gossip
 
-Use npm and strict TypeScript. Format with npm run format and check with npm run format:check. Read ARCHITECTURE.md before changing signaling. Use npm run dev for the default rooms mode, keeping its registry in one process and credentials in memory. Use npm run dev:manual for the Vercel-compatible link and reply-code mode. Avoid logging SDP, candidates, invitations, names or tokens. Never record media or persist room details.
+Browser video calls for up to ten people. Next.js 16, React 19, strict TypeScript, Tailwind 4, Zod, `ws`. Media and chat go directly between browsers over WebRTC. `server.ts` only introduces people and keeps rooms in memory.
 
-Update lib/protocol.ts for both directions before extending the signaling protocol. Keep transceiver order stable and guard late permission results. Add regression tests for new room states and media transitions. Follow TESTING.md to run type checking, lint, both Vitest suites, the production build and Playwright. Report real-device results separately from simulated capture.
+Read [DEVELOPMENT.md](DEVELOPMENT.md) before changing signaling, media or quality. It has the file map, call flow, settings and test commands. [PLAN.md](PLAN.md) lists decisions and open work.
+
+## Commands
+
+| Task                                   | Command                        |
+| -------------------------------------- | ------------------------------ |
+| Run in rooms mode (default)            | `npm run dev`                  |
+| Run in manual two-person mode          | `npm run dev:manual`           |
+| Formatting, types, lint and unit tests | `npm run check`                |
+| Fix formatting                         | `npm run format`               |
+| Production build                       | `npm run build`                |
+| Tests that need a running server       | See "Checks" in DEVELOPMENT.md |
+
+Use npm. Stop every server you start.
+
+## Never
+
+- Log or send elsewhere: SDP, ICE candidates, invitations, names, keys or tokens.
+- Record media, or store room details. The only exception is the session storage entry in `lib/rejoin.ts`, which is cleared on leaving.
+- Send chat text to the server.
+- Run more than one rooms server process, or move the registry out of it.
+- Rename or repurpose `SIGNAL_ORIGIN`, `APP_ORIGIN`, `BIND_HOST` or `ROOM_MINUTES`. The live deployment uses them.
+- Point tests at the live site, or commit `.env`.
+
+## Always
+
+- Update `lib/protocol.ts` for both directions before adding a signaling message.
+- Keep the media order: front, rear, mic, screen, then the chat channel.
+- Discard camera or microphone results that arrive after the user left. Use the `generation` checks in `lib/media.ts`.
+- Set video ceilings only. Never cap at the bandwidth estimate.
+- Keep one camera on by default. The second is the user's choice.
+- Add a regression test for each new room state or media change.
+- Keep both modes working. `ManualSession` extends `Session`, and they share the call screen.
+- Before finishing, run the checks, the build, and the integration and browser suites.
+- Report real-device results separately from simulated cameras. Say what was not tested.
+
+## Style
+
+- Text on screen is short and plain, with no technical terms. Device messages use `Notice` in `components/Preview.tsx`.
+- Comments explain why, not what.
+- Styles live in `app/globals.css`, grouped by screen. Reuse its color variables.
+- Add a setting only when a deployment needs it. Then update `.env.example` and the table in DEVELOPMENT.md.
+- Update the existing guides instead of adding new documentation files.

@@ -5,7 +5,7 @@ const packet: Packet = {
   expires: Date.now() + 60000,
   type: "offer",
   name: "Test",
-  sdp: "v=0\r\nm=video 9\r\nm=video 9\r\nm=audio 9\r\nm=application 9\r\na=fingerprint:sha-256 x\r\na=candidate:1\r\n",
+  sdp: "v=0\r\nm=video 9\r\nm=video 9\r\nm=audio 9\r\nm=video 9\r\nm=application 9\r\na=fingerprint:sha-256 x\r\na=candidate:1\r\n",
 };
 it("round trips connection details and enforces direction, expiry and size", async () => {
   const code = await encode(packet);
