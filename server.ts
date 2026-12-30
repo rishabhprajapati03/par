@@ -175,5 +175,5 @@ async function compileRoutes() {
 }
 server.listen(port, hostname, async () => {
   if (dev) await compileRoutes();
-  console.log("Veylo ready at " + url.origin);
+  console.log("Gossip ready at " + url.origin);
 });

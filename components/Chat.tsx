@@ -14,8 +14,7 @@ export function Chat({ session: s }: { session: Session }) {
       <div className="messages" ref={list} aria-live="polite">
         {!messages.length && (
           <p className="sub text-sm text-center py-6">
-            Only people in the call now can see your messages. They are not
-            saved.
+            Messages go to everyone in the call and aren’t saved.
           </p>
         )}
         {messages.map((m) => (

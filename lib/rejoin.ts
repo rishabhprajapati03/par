@@ -12,7 +12,7 @@ const entry = z.strictObject({
 });
 export type Rejoin = z.infer<typeof entry>;
 export type Devices = NonNullable<Rejoin["devices"]>;
-const slot = "veylo-call";
+const slot = "gossip-call";
 export const rejoin = {
   load(): Rejoin | undefined {
     try {

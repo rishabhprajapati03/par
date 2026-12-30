@@ -1,6 +1,6 @@
 # Call improvements plan
 
-Veylo becomes a group video call for up to ten people. Guests join from a short link once the host lets them in, and the call screen shows only the cameras that are on.
+Gossip, earlier called Veylo, becomes a group video call for up to ten people. Guests join from a short link once the host lets them in, and the call screen shows only the cameras that are on.
 
 ## Progress
 
@@ -19,6 +19,7 @@ Veylo becomes a group video call for up to ten people. Guests join from a short 
 | 10    | WhatsApp-style screens and call extras    | U1 to U6             | Done                   |
 | 11    | Better quality and a simpler start        | Q1 to Q4, S1 to S4   | Built, live check left |
 | 12    | Stay in the call, chat and screen sharing | B1 to B4, L2, L4, L5 | Built, live check left |
+| 13    | Gossip name, logo and clearer screens     | N1 to N4             | Built, live check left |
 
 ## How we work
 
@@ -282,6 +283,16 @@ The meeting was lost when the host switched apps because the server closed the r
 L2 keeps the room key in the tab's session storage until the person leaves. This replaces the earlier rule of memory only.
 
 **Result on 2026-12-30:** all automated checks passed. With the host's browser fully suspended for 75 seconds, the guest saw **Away** and the host returned to the same call. Real phones were not tested.
+
+### Phase 13. Gossip name, logo and clearer screens
+
+Requested on 2026-12-30.
+
+- [x] N1: rename the app to Gossip, with a new logo for the site, browser tab and phone home screen: `components/Header.tsx`, `app/icon.svg`, `app/apple-icon.png`, `app/layout.tsx`
+- [x] N2: present it as a video calling app, with two cameras as one feature, and join by code on the home page: `app/page.tsx`, `components/JoinCode.tsx`
+- [x] N3: plain wording for every message, and one popup style that closes after eight seconds: `lib/session.ts`, `lib/manual.ts`, `lib/media.ts`, `components/Preview.tsx`
+- [x] N4: remove technical details such as connection statistics, and show **Weak connection** only when it matters: `components/Call.tsx`, `lib/quality.ts`
+- [ ] After deployment, check the screens on real phones. The site address still has its old name until the owner changes it in Vercel
 
 ## Rules to keep
 

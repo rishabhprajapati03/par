@@ -1,4 +1,4 @@
-# Testing Veylo
+# Testing Gossip
 
 ## Shared checks and manual mode
 
@@ -59,4 +59,4 @@ TEST_ORIGIN=http://127.0.0.1:3102 npm run e2e:ws -- call.spec.ts
 
 After deployment, start with two phones on different networks, then add people a few at a time up to ten. Watch for heat, dropped frames and anyone marked **Can’t connect**, which usually means a TURN relay is needed. Check the join sound, that the screen stays awake and that **Share link** opens the share sheet.
 
-On physical phones check the name field before granting media, after denial and after opening the keyboard. Confirm that Share invitation and Share reply preserve the full manual exchange in the chosen messaging app. The browser test uses a simulated share target.
+On physical phones check the name field before granting media, after denial and after opening the keyboard. Confirm that Share link and Share code preserve the full manual exchange in the chosen messaging app. The browser test uses a simulated share target.

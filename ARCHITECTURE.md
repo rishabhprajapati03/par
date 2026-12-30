@@ -12,7 +12,7 @@ For automatic invitations on a persistent Node host, [the Next.js custom server]
 
 A standalone Next.js frontend can also set SIGNAL_ORIGIN to use this same registry remotely. APP_ORIGIN identifies the allowed browser origin on the Node server. Only room creation and leave endpoints allow cross-origin requests from that exact frontend. The browser connects directly to the signaling service over WSS.
 
-Next renders the home page on the server. Interactive pages own media and call state in stable controller objects. Only the video elements and the statistics panel update at sample frequency. Each response receives a fresh script nonce, so the root layout uses dynamic rendering.
+Next renders the home page on the server. Interactive pages own media and call state in stable controller objects. Only the video elements and the connection check update at sample frequency. Each response receives a fresh script nonce, so the root layout uses dynamic rendering.
 
 ### WebSocket lifecycle
 
@@ -26,7 +26,7 @@ Next renders the home page on the server. Interactive pages own media and call s
 
 The existing endpoint offers four ordered send/receive transceivers for front, rear, microphone and screen, including empty video slots, then a negotiated data channel for chat. The joining endpoint fills the matching senders after applying the offer. Both clients serialize SDP operations. The polite joining endpoint accepts a colliding offer via browser rollback. The offering endpoint ignores a colliding offer and its candidates. Early candidates queue until a remote description exists. See [perfect negotiation](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Perfect_negotiation).
 
-Camera changes use replaceTrack. The browser sends encrypted RTP directly or through ICE-selected TURN infrastructure. One audio element plays each remote microphone. Statistics show the first peer and adaptation runs per connection. The signaling server has no media pipeline. Connection failure triggers bounded ICE restarts. If other participants are still connected, the unreachable person is marked and the call continues. Otherwise the client reconnects to signaling.
+Camera changes use replaceTrack. The browser sends encrypted RTP directly or through ICE-selected TURN infrastructure. One audio element plays each remote microphone. Adaptation runs per connection, and the first one decides whether to show **Weak connection**. The signaling server has no media pipeline. Connection failure triggers bounded ICE restarts. If other participants are still connected, the unreachable person is marked and the call continues. Otherwise the client reconnects to signaling.
 
 In development the server compiles every route before it reports ready and keeps them compiled. Compiling on demand would reload open pages and close live rooms.
 
@@ -46,4 +46,4 @@ The browser's own congestion control adapts below the ceiling. The app must not 
 
 Voice is sent at 64 kbps in calls with up to four people, falling to 32 kbps in large calls or on weak networks, and has priority over video. Both sides prefer the `audio/red` format where available. It repeats recent voice data so that a lost packet is not heard, and it roughly doubles the voice data sent.
 
-Limits use sender encodings without SDP changes, and only when they change. Unsupported parameters leave native adaptation in place. Some browsers omit statistics. Missing capacity displays a dash and some unavailable counters display zero. Dropped frames are cumulative, bitrates use successive samples and the preview measures presented frames.
+Limits use sender encodings without SDP changes, and only when they change. Unsupported parameters leave native adaptation in place. Some browsers omit statistics, and the app then relies on the browser alone.

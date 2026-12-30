@@ -25,8 +25,8 @@ import { Capture, modes, Quality, Side, sides } from "@/lib/media";
 import { Peer } from "@/lib/peer";
 import { Session } from "@/lib/session";
 import { emojis } from "@/lib/protocol";
-import { Metrics } from "@/lib/quality";
-import { Feed, Inputs, Limit } from "./Preview";
+import { weak } from "@/lib/quality";
+import { Feed, Inputs, label, Notice } from "./Preview";
 
 import { Chat } from "./Chat";
 import { Invite, JoinRequest } from "./Invite";
@@ -72,12 +72,12 @@ function Info({
   start: number;
   connections: number;
 }) {
-  const [stats, set] = useState<Metrics>();
+  const [poor, set] = useState(false);
   const [time, tick] = useState(0);
-  const [open, toggle] = useState(false);
   useEffect(() => {
     let busy = false,
-      alive = true;
+      alive = true,
+      bad = 0;
     const timer = setInterval(async () => {
       if (busy || peer.pc.connectionState !== "connected") return;
       busy = true;
@@ -87,7 +87,9 @@ function Info({
           media.quality,
           connections,
         );
-        if (alive) set(data);
+        // One bad sample is normal, so wait for a few in a row.
+        bad = weak(data) ? bad + 1 : 0;
+        if (alive) set(bad > 2);
       } catch {
       } finally {
         busy = false;
@@ -106,41 +108,16 @@ function Info({
     );
     return () => clearInterval(timer);
   }, [start]);
+  const hours = Math.floor(time / 3600);
   return (
-    <div className="relative">
-      <button
-        className="timer tabular-nums"
-        aria-label="Call statistics"
-        aria-expanded={open}
-        onClick={() => toggle(!open)}
-      >
-        {String(Math.floor(time / 60)).padStart(2, "0")}:
+    <>
+      <span className="tabular-nums" role="timer">
+        {hours > 0 && hours + ":"}
+        {String(Math.floor(time / 60) % 60).padStart(2, "0")}:
         {String(time % 60).padStart(2, "0")}
-      </button>
-      {open && (
-        <div className="absolute z-40 left-1/2 -translate-x-1/2 mt-2 text-sm bg-[#1f2c34] rounded-xl p-4 w-60 shadow-xl">
-          {stats ? (
-            <>
-              <p>
-                ↑ {stats.up} · ↓ {stats.down} kbps
-              </p>
-              <p>Available {stats.available ?? "–"} kbps</p>
-              <p>
-                Loss {stats.loss.toFixed(1)}% · RTT {stats.rtt} ms
-              </p>
-              <p>
-                Jitter {stats.jitter} ms · {stats.dropped} dropped
-              </p>
-              {stats.video.map((v, i) => (
-                <p key={i}>{v}</p>
-              ))}
-            </>
-          ) : (
-            "Collecting statistics…"
-          )}
-        </div>
-      )}
-    </div>
+      </span>
+      {poor && <span className="poor">Weak connection</span>}
+    </>
   );
 }
 function Muted({ name }: { name: string }) {
@@ -191,13 +168,14 @@ function Closing({ closes }: { closes: number }) {
   return (
     <p className="closing" role="status">
       {minutes > 1
-        ? `This room closes in ${minutes} minutes.`
-        : "This room closes in less than a minute."}
+        ? `This call ends in ${minutes} minutes.`
+        : "This call ends in less than a minute."}
     </p>
   );
 }
 function Tile({
   title,
+  view,
   track,
   mirror,
   screen,
@@ -208,6 +186,7 @@ function Tile({
   focus,
 }: {
   title: string;
+  view: string;
   track: MediaStreamTrack;
   mirror?: boolean;
   screen?: boolean;
@@ -237,7 +216,7 @@ function Tile({
           video as HTMLVideoElement & { webkitEnterFullscreen: () => void }
         ).webkitEnterFullscreen();
     } catch {
-      set("Display mode unavailable");
+      set("Not available in this browser");
     }
   }
   return (
@@ -250,11 +229,9 @@ function Tile({
     >
       <Feed key={track.id} track={track} mirror={mirror} report={report} />
       {/* The click reaches the tile, so the whole window is a target. */}
-      <button className="chip label" aria-label={"Focus " + title}>
+      <button className="chip label" aria-label={"Enlarge " + view}>
         {raised && <span aria-hidden>✋</span>}
-        {health && health !== "Live" && (
-          <span className="text-amber-200">{health}</span>
-        )}
+        {health && health !== "Live" && <span className="poor">Paused</span>}
         <span className="truncate">{title}</span>
         {muted && <Muted name={muted} />}
       </button>
@@ -266,7 +243,7 @@ function Tile({
           {document.pictureInPictureEnabled && (
             <button
               className="round"
-              aria-label={"Picture in picture " + title}
+              aria-label={"Small window for " + title}
               onClick={() => display(true)}
             >
               <PictureInPicture2 size={18} />
@@ -274,7 +251,7 @@ function Tile({
           )}
           <button
             className="round"
-            aria-label={"Fullscreen " + title}
+            aria-label={"Full screen for " + title}
             onClick={() => display()}
           >
             <Maximize size={18} />
@@ -387,8 +364,16 @@ function Adapt({
   }, [peer, media, connections]);
   return null;
 }
+const names: Record<Quality, string> = {
+  Auto: "Auto",
+  360: "Data saver",
+  480: "Standard",
+  720: "HD",
+  1080: "Full HD",
+};
 type View = {
   key: string;
+  id: number;
   name: string;
   status?: string;
   muted: boolean;
@@ -457,9 +442,10 @@ export function Call({
     const active = ([...sides, "screen"] as const).filter(
       (side) => tracks[side],
     );
-    if (!active.length) return [{ ...person, own, key: id + "name" }];
+    if (!active.length) return [{ ...person, id, own, key: id + "name" }];
     return active.map((side) => ({
       ...person,
+      id,
       own,
       key: id + side,
       side,
@@ -479,7 +465,7 @@ export function Call({
   const remote = videos.filter((t) => !t.own);
   const small =
     remote.find((t) => t.key === focus) ?? shared ?? remote[0] ?? videos[0];
-  const pip = usePip(small?.track, callers[0]?.[1].name ?? "Veylo");
+  const pip = usePip(small?.track, callers[0]?.[1].name ?? "Gossip");
   const newest = s.messages.at(-1)?.id ?? 0;
   if (sheet === "chat" && seen !== newest) see(newest);
   const unread = s.messages.filter((m) => !m.own && m.id > seen).length;
@@ -494,11 +480,20 @@ export function Call({
     callers.length === 1 ? ordered.filter((t) => t.own === main) : ordered;
   const floating =
     callers.length === 1 ? ordered.filter((t) => t.own !== main) : [];
+  // Name the camera only where it tells two windows apart.
+  const title = (tile: View, full = false) => {
+    if (tile.side === "screen")
+      return tile.own ? "Your screen" : tile.name + "’s screen";
+    const other = tile.side === "front" ? "rear" : "front";
+    const both = tiles.some((t) => t.id === tile.id && t.side === other);
+    return both || full ? tile.name + " · " + label[tile.side!] : tile.name;
+  };
   const render = (tile: View) =>
     tile.track ? (
       <Tile
         key={tile.key}
-        title={tile.name + " · " + tile.side}
+        title={title(tile)}
+        view={title(tile, true)}
         track={tile.track}
         mirror={tile.mirror}
         screen={tile.side === "screen"}
@@ -550,7 +545,7 @@ export function Call({
         <div className="flex gap-2">
           <button
             className="round"
-            aria-label={focus === undefined ? "Focus layout" : "Grid layout"}
+            aria-label={focus === undefined ? "Enlarge one" : "Show everyone"}
             disabled={!videos.length}
             onClick={() =>
               pick(focus === undefined ? videos[0].key : undefined)
@@ -578,12 +573,13 @@ export function Call({
           <strong className="truncate">
             {callers.length > 1
               ? callers.length + 1 + " people"
-              : (callers[0]?.[1].name ??
-                (s.invite ? "Your room is ready" : "You’re in the call"))}
+              : (callers[0]?.[1].name ?? "Your call")}
           </strong>
           <div className="flex items-center justify-center gap-2">
-            {s.status === "Connected" && <i className="dot" />}
-            <span>{s.status || (alone && "Waiting for others to join")}</span>
+            {/* The timer already shows that a call is connected. */}
+            <span className={s.status === "Connected" ? "sr-only" : undefined}>
+              {s.status || (alone && "Waiting for others to join")}
+            </span>
             {peer && (
               <Info
                 peer={peer}
@@ -606,7 +602,7 @@ export function Call({
           {s.invite && (
             <button
               className="round"
-              aria-label="Invite"
+              aria-label="Invite people"
               aria-expanded={inviting}
               onClick={() => show(!inviting)}
             >
@@ -640,7 +636,7 @@ export function Call({
         <aside className={"invitation panel" + (alone ? " alone" : "")}>
           <button
             className="round ml-auto"
-            aria-label="Close invitation"
+            aria-label="Close"
             onClick={() => show(false)}
           >
             <X size={18} />
@@ -650,16 +646,16 @@ export function Call({
       )}
       {ending && (
         <div
-          className="invitation panel text-center"
+          className="invitation panel ending"
           role="alertdialog"
           aria-labelledby="ending"
         >
           <h2 id="ending" className="font-bold text-xl">
-            Close the room for everyone?
+            End the call for everyone?
           </h2>
-          <p className="sub text-sm mt-2">The link will stop working.</p>
-          <div className="flex gap-2 mt-4 justify-center">
-            <button className="btn" onClick={() => s.end()}>
+          <p className="sub">The link will stop working.</p>
+          <div className="pair">
+            <button className="btn danger" onClick={() => s.end()}>
               End for everyone
             </button>
             <button
@@ -676,10 +672,7 @@ export function Call({
         ([id, p]) =>
           p.remote.mic && <Sound key={id} track={p.remote.mic} muted={muted} />,
       )}
-      <Limit media={media} />
-      {media.message && !media.limited && (
-        <p className="text-center text-sm mt-1">{media.message}</p>
-      )}
+      <Notice media={media} />
       {sheet && <div className="shade" onClick={() => open(undefined)} />}
       {sheet === "more" && (
         <section className="sheet" aria-label="More options">
@@ -702,7 +695,7 @@ export function Call({
           </button>
           <button aria-pressed={muted} onClick={() => mute(!muted)}>
             {muted ? <VolumeX /> : <Volume2 />}
-            {muted ? "Sound off" : "Sound on"}
+            {muted ? "Turn sound on" : "Turn sound off"}
           </button>
           <button aria-pressed={hidden} onClick={() => hide(!hidden)}>
             {hidden ? <Eye /> : <EyeOff />}
@@ -730,7 +723,7 @@ export function Call({
             >
               {modes.map((m) => (
                 <option key={m} value={m}>
-                  {m === "Auto" ? m : m + "p"}
+                  {names[m]}
                 </option>
               ))}
             </select>

@@ -26,7 +26,7 @@ export function parseInvite(value: string, manual = false) {
 }
 const unreachable = "Can’t connect";
 const away = "Away";
-const starting = "Starting the server. This can take a minute.";
+const starting = "Getting things ready. This can take a minute.";
 // A sleeping server needs about a minute, so allow two before giving up.
 const startLimit = 120000;
 // Match how long the server keeps a place for someone who drops.
@@ -193,7 +193,7 @@ export class Session {
       this.open({ name, session, room, token });
     } catch {
       if (!this.disposed)
-        this.end("Could not create the room. Please try again.");
+        this.end("Couldn’t start the call. Please try again.");
     }
   }
   private open({ name, session, room, token }: Rejoin) {
@@ -208,7 +208,7 @@ export class Session {
     if (this.phase !== "preview") return;
     this.disposed = this.reached = false;
     this.phase = "connecting";
-    this.status = "Rejoining your call…";
+    this.status = "Rejoining…";
     if (saved.token !== "guest")
       this.invite = location.origin + "/call#" + saved.room;
     this.open(saved);
@@ -266,21 +266,24 @@ export class Session {
       try {
         this.handle(serverMessage.parse(JSON.parse(e.data)));
       } catch {
-        this.end("Could not connect the call.");
+        this.end("Something went wrong. Open the link to join again.");
       }
     };
     ws.onclose = ({ code }) => {
       clearTimeout(timeout);
       if (this.socket !== ws) return;
       this.socket = undefined;
-      if (code === 4001 || code === 1008) return this.end("Room unavailable.");
+      if (code === 4001 || code === 1008)
+        return this.end("This call isn’t available.");
       if (!this.deadline)
         this.deadline =
           Date.now() +
           (this.reached ? (this.invite ? hostLimit : guestLimit) : startLimit);
       // A paused page has not really been trying, so judge it once it is back.
       if (Date.now() > this.deadline && !globalThis.document?.hidden)
-        return this.end("Connection lost.");
+        return this.end(
+          "You lost your connection. Open the link to join again.",
+        );
       this.offline = true;
       this.status = this.reached ? "Reconnecting" : starting;
       this.request = undefined;
@@ -295,21 +298,21 @@ export class Session {
     switch (m.type) {
       case "unavailable":
         return this.end(
-          "Room unavailable. Check the invitation with your host.",
+          "This call isn’t available. Ask the host for a new link.",
         );
       case "full":
-        return this.end("This room is full. Ask your host to make space.");
+        return this.end("This call is full.");
       case "removed":
-        return this.end("The host removed you from this call.");
+        return this.end("The host removed you from the call.");
       case "reaction": {
         const from = this.participants.get(m.epoch);
         if (from) this.show(from.name, m.emoji);
         return;
       }
       case "declined":
-        return this.end("The host declined your request.");
+        return this.end("The host didn’t let you in.");
       case "ended":
-        return this.end("This room has closed.");
+        return this.end("The host ended the call, or its time ran out.");
       case "waiting":
         this.request = m.request;
         this.other = m.name || "";
@@ -383,7 +386,9 @@ export class Session {
                 this.summarize();
                 this.change();
               } else if (++this.failures > 2)
-                this.end("Media connection failed. Try a different network.");
+                this.end(
+                  "Couldn’t connect you to the call. Try another network.",
+                );
               else this.socket?.close();
             },
           ),
@@ -401,7 +406,7 @@ export class Session {
     }
     this.change();
   }
-  end(reason = "You left the room.") {
+  end(reason = "You left the call.") {
     if (this.disposed && this.phase === "done") return;
     this.dispose();
     this.media.stop();

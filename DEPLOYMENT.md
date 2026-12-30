@@ -17,7 +17,7 @@ Each side needs the other's address, so deploy in this order.
    | ROOM_MINUTES  | Optional longest call in minutes, such as `180`                        |
 
 3. **Website, second pass.** In Vercel open **Settings → Environment Variables**, add `SIGNAL_ORIGIN` for Production with the same value as step 2, then redeploy. Leave `PARALLAX_WS` and `APP_ORIGIN` unset there.
-4. **Check it.** Open the production site on two phones. Start a call and verify that the link ends in `#` and six characters. Open it on the second phone, enter a name and select **Request to join**. If permissions are blocked, you can still join with devices off.
+4. **Check it.** Open the production site on two phones. Start a call and verify that the link ends in `#` and six characters. Open it on the second phone, enter a name and select **Ask to join**. If permissions are blocked, you can still join with devices off.
 
 Use exact origins without paths or trailing slashes. The rooms server accepts only the one address in `APP_ORIGIN`, so Vercel preview deployments cannot create rooms. If you add a custom domain, update `APP_ORIGIN` to match.
 

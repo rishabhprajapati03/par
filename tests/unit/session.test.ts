@@ -193,7 +193,7 @@ it("keeps trying while the server starts, then creates the room", async () => {
     const entering = session.enter("Host");
     await vi.advanceTimersByTimeAsync(100);
     expect(session.phase).toBe("connecting");
-    expect(session.status).toContain("Starting the server");
+    expect(session.status).toContain("Getting things ready");
     await vi.advanceTimersByTimeAsync(8000);
     await entering;
     expect(request).toHaveBeenCalledTimes(3);
@@ -244,7 +244,7 @@ it("lets a guest wait for the server to start", async () => {
     const { session } = await joined();
     for (let n = 0; n < 8; n++) {
       FakeSocket.all.at(-1)!.onclose!({ code: 1006 });
-      expect(session.status).toContain("Starting the server");
+      expect(session.status).toContain("Getting things ready");
       await vi.advanceTimersByTimeAsync(9000);
     }
     expect(session.phase).toBe("connecting");

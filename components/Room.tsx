@@ -4,11 +4,10 @@ import { Exchange } from "./Exchange";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
 import { Header } from "@/components/Header";
-import { Inputs, Lens, Limit, useCapture } from "@/components/Preview";
+import { Inputs, Lens, Notice, useCapture } from "@/components/Preview";
 import { Call } from "@/components/Call";
 import { Session, parseInvite } from "@/lib/session";
 import { rejoin } from "@/lib/rejoin";
-import { ArrowRight, Video } from "lucide-react";
 export default function Room({
   signalOrigin,
   stun,
@@ -121,43 +120,40 @@ export default function Room({
   }, [live]);
   const host = mode === "create";
   const nameField = (
-    <label className="block my-4 text-left font-semibold">
-      Your display name
-      <input
-        form="enter-room"
-        required
-        maxLength={40}
-        value={name}
-        onChange={(e) => {
-          setName(e.target.value);
-          setError("");
-        }}
-        autoComplete="off"
-        autoCapitalize="words"
-        enterKeyHint="done"
-        className="field mt-2"
-        placeholder="Your display name"
-      />
-    </label>
+    <input
+      required
+      maxLength={40}
+      value={name}
+      onChange={(e) => {
+        setName(e.target.value);
+        setError("");
+      }}
+      autoComplete="off"
+      autoCapitalize="words"
+      enterKeyHint="done"
+      className="field"
+      aria-label="Your name"
+      placeholder="Your name"
+    />
   );
   // The host waits on the call screen, so guests join it without a page change.
   if (s.phase === "call" || (s.phase === "waiting" && host && !manual))
     return <Call session={s} media={media} peer={peer} />;
   return (
     <>
-      <Header back />
-      <main className="shell text-center pt-2 pb-12">
+      <Header />
+      <main className="shell pb-10">
         {!mode ? null : s.phase === "done" ? (
-          <div className="pt-10">
+          <div className="card">
             <h1>Call ended</h1>
-            <p className="sub my-6">{s.reason}</p>
+            <p className="sub">{s.reason}</p>
             <Link href="/" className="btn">
-              Back home
+              Back to home
             </Link>
           </div>
         ) : mode === "join" && !code ? (
           <form
-            className="panel"
+            className="card"
             onSubmit={(e) => {
               e.preventDefault();
               const parsed = parseInvite(
@@ -165,106 +161,90 @@ export default function Room({
                 manual,
               );
               if (!parsed)
-                return setError("Paste a valid invitation from this site.");
+                return setError("Check the code or link and try again.");
               setCode(parsed);
               setError("");
             }}
           >
             <h1>Join a call</h1>
-            {nameField}
-            <p className="sub my-4">
-              {manual
-                ? "Paste the private link from your host."
-                : "Enter your six-character code or paste a call link."}
-            </p>
             <input
               className="field"
               required
               name="url"
-              aria-label="Invitation link"
-              placeholder={
-                manual ? "Invitation link" : "Call code or invitation link"
-              }
+              aria-label="Call code or link"
+              placeholder={manual ? "Paste the link" : "Code or link"}
               autoComplete="off"
             />
-            <p className="text-red-700 my-4" role="alert">
-              {error}
-            </p>
-            <button className="btn">
-              Continue <ArrowRight size={18} />
-            </button>
+            {error && (
+              <p className="problem" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="btn">Continue</button>
           </form>
         ) : (
           <div className="lobby">
-            <Limit media={media} />
-            <div className="min-w-0">
+            <div className="view">
               <Lens media={media} />
               {(mic || front || rear) && (
                 <div className="controls">
                   <Inputs media={media} />
                 </div>
               )}
+              {(mic || front || rear) && <Notice media={media} />}
             </div>
-            <div className="min-w-0">
-              <h1>
-                {s.phase === "preview"
-                  ? host
-                    ? "Ready to call?"
-                    : "Ready to join?"
-                  : s.status ||
-                    (s.phase === "connecting"
-                      ? "Connecting…"
-                      : "Waiting for host approval")}
-              </h1>
-              {s.phase === "waiting" && s instanceof ManualSession && (
-                <Exchange session={s} />
-              )}
-              {s.phase === "preview" ? (
-                <form
-                  id="enter-room"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const display = name.trim();
-                    if (!/^[\p{L}\p{M}\p{N} ._'-]{1,40}$/u.test(display))
-                      return setError(
-                        "Enter your name using letters, numbers, spaces or simple punctuation.",
-                      );
-                    // Cameras that are still starting join the call when ready.
-                    void s.enter(display, code);
-                  }}
-                >
-                  {nameField}
-                  <p role="alert" className="text-red-700">
+            {s.phase === "preview" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const display = name.trim();
+                  if (!/^[\p{L}\p{M}\p{N} ._'-]{1,40}$/u.test(display))
+                    return setError("Use only letters, numbers and spaces.");
+                  if (!media.busy) media.dismiss();
+                  // Cameras that are still starting join the call when ready.
+                  void s.enter(display, code);
+                }}
+              >
+                <h1>{host ? "Start a call" : "Join the call"}</h1>
+                {nameField}
+                {error && (
+                  <p className="problem" role="alert">
                     {error}
                   </p>
-                  <button className="btn w-full">
-                    <Video size={20} />
-                    {host
-                      ? "Start call"
-                      : manual
-                        ? "Create reply code"
-                        : "Request to join"}
-                  </button>
-                  <p className="sub text-sm mt-3">
-                    {manual
-                      ? host
-                        ? "You’ll get a link, then paste your guest’s reply code."
-                        : "You’ll send a reply code to your host."
-                      : host
-                        ? "You’ll get a link to share. You choose who joins."
-                        : "Your host will let you in."}{" "}
-                    Until then, only you can see your video.
-                  </p>
-                </form>
-              ) : (
-                <button
-                  className="font-bold text-red-700 mt-4"
-                  onClick={() => s.end()}
-                >
-                  {host ? "Close room" : "Cancel request"}
+                )}
+                <button className="btn">
+                  {host
+                    ? "Start call"
+                    : manual
+                      ? "Get reply code"
+                      : "Ask to join"}
                 </button>
-              )}
-            </div>
+                <p className="sub">
+                  {host
+                    ? manual
+                      ? "Next, you’ll get a link to send to one person."
+                      : "Next, you’ll get a link to share. You decide who joins."
+                    : manual
+                      ? "Next, you’ll get a code to send back to the host."
+                      : "The host will let you in."}
+                </p>
+              </form>
+            ) : (
+              <div>
+                <h1 role="status">
+                  {s.status ||
+                    (s.phase === "connecting"
+                      ? "Connecting…"
+                      : "Waiting for the host to let you in")}
+                </h1>
+                {s.phase === "waiting" && s instanceof ManualSession && (
+                  <Exchange session={s} />
+                )}
+                <button className="btn alt" onClick={() => s.end()}>
+                  Cancel
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>

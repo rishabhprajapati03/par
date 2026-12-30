@@ -28,8 +28,7 @@ const constraints = (height: number) => ({
   frameRate: { ideal: fps(height), max: fps(height) },
 });
 export const opposite = (s: Side) => (s === "front" ? "rear" : "front");
-const oneCamera =
-  "Single camera mode is active. Use Switch to change views when available.";
+const oneCamera = "Only one camera can be on. Use Flip to change cameras.";
 export class Capture {
   tracks: Tracks = {};
   devices: MediaDeviceInfo[] = [];
@@ -40,9 +39,8 @@ export class Capture {
   private get height() {
     return Number(this.quality) || this.autoHeight;
   }
-  private trying(height: number) {
-    this.message =
-      "Trying both cameras at " + height + "p · " + fps(height) + " fps…";
+  private trying() {
+    this.message = "Turning on both cameras…";
     this.change();
   }
   private muteTimer?: ReturnType<typeof setTimeout>;
@@ -86,7 +84,7 @@ export class Capture {
       if (next && this.quality === "Auto") {
         // Keep both live tracks attached. A mute may clear at a lower load.
         this.autoHeight = next;
-        this.trying(next);
+        this.trying();
         void Promise.allSettled(
           [front, rear].map((t) => t.applyConstraints(constraints(next))),
         ).then(() => {
@@ -158,12 +156,12 @@ export class Capture {
         this.lost.add(slot);
       } else if (slot !== "mic" && this.tracks[opposite(slot)]) {
         this.fallback();
-        this.message = "Camera interrupted. " + this.message;
+        this.message = "Your camera stopped. " + this.message;
       } else
         this.message =
           slot === "mic"
-            ? "Microphone disconnected. Reconnect the microphone."
-            : "Camera interrupted. Try another camera or continue with one.";
+            ? "Your microphone was disconnected. Turn it on again."
+            : "Your camera stopped. Turn it on again.";
       this.change();
     };
     this.change();
@@ -247,7 +245,7 @@ export class Capture {
       const active = this.tracks[primary];
       try {
         if (height !== this.height) {
-          this.trying(height);
+          this.trying();
           this.autoHeight = height;
           if (active && active.readyState !== "ended" && !active.muted)
             await active.applyConstraints(constraints(height)).catch(() => {
@@ -276,14 +274,7 @@ export class Capture {
           continue;
         }
         this.single = false;
-        this.message =
-          height < 720
-            ? "Targeting " +
-              height +
-              "p · " +
-              fps(height) +
-              " fps for both cameras."
-            : "";
+        this.message = "";
         return;
       } catch (error) {
         if (g !== this.generation) return;
@@ -344,7 +335,7 @@ export class Capture {
         g === this.generation &&
         !(error instanceof Error && error.name === "NotAllowedError")
       )
-        this.message = "Screen sharing is not available on this device.";
+        this.message = "This browser can’t share your screen.";
     } finally {
       this.choosing = false;
     }
@@ -398,12 +389,17 @@ export class Capture {
         if (wanted) await this.dual(side, g);
         else await this.camera(other, g);
       }
-    } catch {
+    } catch (error) {
       if (g !== this.generation) return;
       this.stop();
-      this.message = window.isSecureContext
-        ? "Could not start capture. Check microphone and camera permissions and close other camera apps."
-        : "Camera access requires HTTPS.";
+      const name = error instanceof Error ? error.name : "";
+      this.message = !window.isSecureContext
+        ? "Your browser only allows cameras on secure (https) pages."
+        : name === "NotAllowedError"
+          ? "Your camera and microphone are blocked. Allow them in your browser settings, then try again."
+          : name === "NotFoundError"
+            ? "No camera or microphone found."
+            : "Couldn’t start your camera. Close other apps that use it, then try again.";
       this.change();
     } finally {
       if (g === this.generation) {
@@ -440,14 +436,14 @@ export class Capture {
           await this.camera(slot, g);
         } catch {
           if (g !== this.generation) return;
-          this.message =
-            "Camera unavailable. This device may only support one camera at a time.";
+          this.message = "Couldn’t turn on that camera.";
           if (switching) await this.camera(previous, g);
         }
       }
     } catch {
       if (g === this.generation)
-        this.message = "Could not reconnect. Check your device permissions.";
+        this.message =
+          "Couldn’t turn it on. Allow camera and microphone in your browser settings.";
     } finally {
       if (g === this.generation) {
         this.busy = false;
@@ -466,7 +462,7 @@ export class Capture {
         await this.tracks[s]?.applyConstraints(constraints(this.height));
       } catch {
         if (g === this.generation) {
-          this.message = "Camera kept its current resolution.";
+          this.message = "Your camera can’t change to that quality.";
           this.change();
         }
       }

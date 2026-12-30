@@ -9,38 +9,38 @@ export function Exchange({ session: s }: { session: ManualSession }) {
   const host = !!s.invite;
   const value = s.invite || s.reply;
   return (
-    <div className="max-w-xl mx-auto my-5">
-      <p className="sub mb-4">
+    <div className="exchange">
+      <p className="sub">
         {host ? (
-          "Send this link privately to one person. Paste their reply below to approve the call."
+          "Send this link to one person, then paste the code they send back."
         ) : (
           <>
-            Send this entire code back to <strong>{s.other}</strong>. Keep this
-            page open while they accept.
+            Send this code to <strong>{s.other}</strong> and keep this page
+            open.
           </>
         )}
       </p>
       {typeof navigator.share === "function" && (
         <button
-          className="btn w-full mb-3"
+          className="btn"
           onClick={async () => {
             try {
               await navigator.share(host ? { url: value } : { text: value });
               set("");
             } catch (e) {
               if (!(e instanceof DOMException && e.name === "AbortError"))
-                set("Sharing unavailable. Use Copy instead.");
+                set("Couldn’t open sharing. Copy it instead.");
             }
           }}
         >
           <Share2 size={18} />
-          {host ? "Share invitation" : "Share reply"}
+          {host ? "Share link" : "Share code"}
         </button>
       )}
       <div className="flex gap-2">
         <input
           className="field min-w-0"
-          aria-label={host ? "Invitation link" : "Your reply code"}
+          aria-label={host ? "Call link" : "Your reply code"}
           value={value}
           readOnly
           onFocus={(e) => e.target.select()}
@@ -52,7 +52,7 @@ export function Exchange({ session: s }: { session: ManualSession }) {
               await navigator.clipboard.writeText(value);
               set("Copied");
             } catch {
-              set("Select the field and copy the full text.");
+              set("Couldn’t copy. Select the text and copy it.");
             }
           }}
         >
@@ -60,30 +60,25 @@ export function Exchange({ session: s }: { session: ManualSession }) {
           {host ? "Copy link" : "Copy code"}
         </button>
       </div>
-      <p role="status" className="text-sm mt-1">
+      <p role="status" className="sub">
         {notice}
       </p>
-      <p className="text-sm sub my-3">
-        Expires at{" "}
+      <p className="sub">
+        Works until{" "}
         {new Date(s.expires).toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         })}
-        . Share only with someone you trust. Both messages include network
-        details.
+        . It includes your network details, so send it only to someone you
+        trust.
       </p>
       {host &&
         (s.other ? (
-          <section className="rounded-xl bg-emerald-400/10 p-5">
-            <h2 className="text-lg break-words font-bold">
-              Connect with {s.other}?
-            </h2>
-            <p className="sub mb-3 text-sm">
-              Confirm the sender. Names are unverified.
-            </p>
-            <div className="flex gap-2 justify-center">
+          <section className="ask">
+            <h2>Start the call with {s.other}?</h2>
+            <div className="pair">
               <button className="btn" onClick={() => s.accept()}>
-                Accept call
+                Start
               </button>
               <button className="btn alt" onClick={() => s.decline()}>
                 Decline
@@ -100,9 +95,7 @@ export function Exchange({ session: s }: { session: ManualSession }) {
               try {
                 await s.review(text);
               } catch {
-                warn(
-                  "Invalid or expired reply. Paste the complete code for this room.",
-                );
+                warn("That code didn’t work. Copy all of it and try again.");
               } finally {
                 busy(false);
               }
@@ -113,7 +106,7 @@ export function Exchange({ session: s }: { session: ManualSession }) {
                 className="field min-w-0"
                 name="reply"
                 aria-label="Guest reply code"
-                placeholder="Guest reply code"
+                placeholder="Paste their code"
                 autoComplete="off"
                 autoCapitalize="none"
                 spellCheck={false}
@@ -121,12 +114,14 @@ export function Exchange({ session: s }: { session: ManualSession }) {
                 maxLength={24003}
               />
               <button disabled={checking} className="btn alt">
-                Review
+                Next
               </button>
             </div>
-            <p className="text-red-700 my-2" role="alert">
-              {error}
-            </p>
+            {error && (
+              <p className="problem" role="alert">
+                {error}
+              </p>
+            )}
           </form>
         ))}
     </div>
