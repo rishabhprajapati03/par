@@ -5,11 +5,12 @@ import {
   budget,
   canGrow,
   Monitor,
+  screenLimits,
   videoLimits,
   voiceLimits,
 } from "../../lib/quality";
 function setup() {
-  const rooms = new Rooms(60000, 10000);
+  const rooms = new Rooms(60000, 10000, 20000);
   const invite = "guest";
   const { room, host } = rooms.create()!;
   function join(token = invite, session = "a".repeat(48)) {
@@ -59,7 +60,10 @@ it("queues guests up to the limit, rejects stale approval, expires disconnected 
   rooms.sweep(Date.now() + 11000);
   expect(rooms.rooms.get(room)?.guests.size).toBe(0);
   rooms.disconnect(a);
+  // The host gets longer to come back, because the room depends on them.
   rooms.sweep(Date.now() + 11000);
+  expect(rooms.rooms.size).toBe(1);
+  rooms.sweep(Date.now() + 21000);
   expect(rooms.rooms.size).toBe(0);
 });
 it("removes abandoned and expired rooms and channels", () => {
@@ -182,6 +186,32 @@ it("shares one upload total between every connection", () => {
         budget("Auto", cameras, connections) * cameras * connections,
       ).toBeLessThanOrEqual(6000);
   expect(budget("Auto", 2, maxPeople - 1)).toBe(333);
+});
+it("divides upload between a shared screen and the cameras", () => {
+  for (let connections = 1; connections < maxPeople; connections++) {
+    const cameras = budget("Auto", 2, connections, true) * 2;
+    const screen = screenLimits(connections).maxBitrate / 1000;
+    expect((cameras + screen) * connections).toBeLessThanOrEqual(6000);
+  }
+  expect(screenLimits(1).scaleResolutionDownBy).toBe(1);
+  expect(
+    screenLimits(1, { width: 3840, height: 2160 }).scaleResolutionDownBy,
+  ).toBe(2);
+});
+it("lets the host return to the same call and tells guests who dropped", () => {
+  const { rooms, room, a, join } = setup();
+  const { hostToken } = rooms.rooms.get(room)!;
+  const b = join();
+  const [{ request }] = rooms.rooms.get(room)!.guests.values();
+  rooms.handle(a, { type: "decision", request, allow: true });
+  rooms.disconnect(a);
+  expect(b.send).toHaveBeenLastCalledWith({ type: "offline", epoch: 1 });
+  rooms.sweep(Date.now() + 15000);
+  const again = join(hostToken);
+  expect(again.send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "start", epoch: 2 }),
+  );
+  expect(b.close).not.toHaveBeenCalled();
 });
 it("rejects guest approval and cannot resume expired sessions", () => {
   const { rooms, join, room } = setup();

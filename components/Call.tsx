@@ -17,6 +17,9 @@ import {
   Hand,
   Users,
   UserMinus,
+  MessageCircle,
+  ScreenShare,
+  ScreenShareOff,
 } from "lucide-react";
 import { Capture, modes, Quality, Side, sides } from "@/lib/media";
 import { Peer } from "@/lib/peer";
@@ -25,7 +28,9 @@ import { emojis } from "@/lib/protocol";
 import { Metrics } from "@/lib/quality";
 import { Feed, Inputs, Limit } from "./Preview";
 
+import { Chat } from "./Chat";
 import { Invite, JoinRequest } from "./Invite";
+import { usePip } from "./Pip";
 function Sound({ track, muted }: { track: MediaStreamTrack; muted: boolean }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [blocked, set] = useState(false);
@@ -195,6 +200,7 @@ function Tile({
   title,
   track,
   mirror,
+  screen,
   muted,
   raised,
   speaking,
@@ -204,6 +210,7 @@ function Tile({
   title: string;
   track: MediaStreamTrack;
   mirror?: boolean;
+  screen?: boolean;
   muted?: string;
   raised?: boolean;
   speaking?: boolean;
@@ -236,7 +243,9 @@ function Tile({
   return (
     <div
       ref={ref}
-      className={"tile" + (speaking ? " speaking" : "")}
+      className={
+        "tile" + (speaking ? " speaking" : "") + (screen ? " screen" : "")
+      }
       onClick={focus}
     >
       <Feed key={track.id} track={track} mirror={mirror} report={report} />
@@ -386,7 +395,7 @@ type View = {
   raised: boolean;
   speaking: boolean;
   own: boolean;
-  side?: Side;
+  side?: Side | "screen";
   track?: MediaStreamTrack;
   mirror?: boolean;
 };
@@ -404,7 +413,8 @@ export function Call({
   const [muted, mute] = useState(false);
   const [invite, show] = useState<boolean>();
   const [ending, confirm] = useState(false);
-  const [sheet, open] = useState<"more" | "people">();
+  const [sheet, open] = useState<"more" | "people" | "chat">();
+  const [seen, see] = useState(0);
   const speaking = useSpeaking(s);
   useEffect(() => {
     // Listen on the window, since focus is lost when a button disappears.
@@ -444,7 +454,9 @@ export function Call({
   // One window per active camera, or a single name tile when both are off.
   const tiles = people.flatMap(({ id, tracks, ...person }): View[] => {
     const own = id === -1;
-    const active = sides.filter((side) => tracks[side]);
+    const active = ([...sides, "screen"] as const).filter(
+      (side) => tracks[side],
+    );
     if (!active.length) return [{ ...person, own, key: id + "name" }];
     return active.map((side) => ({
       ...person,
@@ -456,9 +468,21 @@ export function Call({
     }));
   });
   const videos = tiles.filter((t) => t.track);
-  const focus = videos.find((t) => t.key === selected)?.key;
+  // Someone's shared screen fills the view until the person picks another.
+  const shared = videos.find((t) => t.side === "screen" && !t.own);
+  const grid = selected === "grid" && !!shared;
+  const chosen = videos.find((t) => t.key === selected)?.key;
+  const focus = chosen ?? (grid ? undefined : shared?.key);
   // Forget a window that closed, so it does not take over when it returns.
-  if (selected !== undefined && focus === undefined) set(undefined);
+  if (selected !== undefined && chosen === undefined && !grid) set(undefined);
+  const pick = (key?: string) => set(key ?? (shared ? "grid" : undefined));
+  const remote = videos.filter((t) => !t.own);
+  const small =
+    remote.find((t) => t.key === focus) ?? shared ?? remote[0] ?? videos[0];
+  const pip = usePip(small?.track, callers[0]?.[1].name ?? "Veylo");
+  const newest = s.messages.at(-1)?.id ?? 0;
+  if (sheet === "chat" && seen !== newest) see(newest);
+  const unread = s.messages.filter((m) => !m.own && m.id > seen).length;
   const ordered = [...tiles].sort(
     (a, b) => Number(b.key === focus) - Number(a.key === focus),
   );
@@ -477,11 +501,12 @@ export function Call({
         title={tile.name + " · " + tile.side}
         track={tile.track}
         mirror={tile.mirror}
+        screen={tile.side === "screen"}
         muted={tile.muted ? tile.name : undefined}
         raised={tile.raised}
         speaking={tile.speaking}
         focused={focus === tile.key}
-        focus={() => set(focus === tile.key ? undefined : tile.key)}
+        focus={() => pick(focus === tile.key ? undefined : tile.key)}
       />
     ) : (
       <div
@@ -500,6 +525,22 @@ export function Call({
     );
   const toggle = (next: typeof sheet) =>
     open(sheet === next ? undefined : next);
+  // Narrow screens have no room for it in the bar, so it moves into More.
+  const share = (className: string) =>
+    "getDisplayMedia" in navigator.mediaDevices && (
+      <button
+        className={className}
+        disabled={!media.tracks.screen && !!shared}
+        title={shared && `${shared.name} is sharing`}
+        onClick={() => {
+          void media.share();
+          open(undefined);
+        }}
+      >
+        {media.tracks.screen ? <ScreenShareOff /> : <ScreenShare />}
+        {media.tracks.screen ? "Stop sharing" : "Share screen"}
+      </button>
+    );
   return (
     <main className="call">
       {callers.slice(1).map(([id, p]) => (
@@ -511,7 +552,9 @@ export function Call({
             className="round"
             aria-label={focus === undefined ? "Focus layout" : "Grid layout"}
             disabled={!videos.length}
-            onClick={() => set(focus === undefined ? videos[0].key : undefined)}
+            onClick={() =>
+              pick(focus === undefined ? videos[0].key : undefined)
+            }
           >
             {focus === undefined ? (
               <Focus size={20} />
@@ -519,12 +562,24 @@ export function Call({
               <LayoutGrid size={20} />
             )}
           </button>
+          <button
+            className="round relative"
+            aria-label={unread ? `Chat, ${unread} new` : "Chat"}
+            aria-expanded={sheet === "chat"}
+            onClick={() => toggle("chat")}
+          >
+            <MessageCircle size={20} />
+            {unread > 0 && (
+              <span className="badge">{Math.min(unread, 99)}</span>
+            )}
+          </button>
         </div>
         <div className="title">
           <strong className="truncate">
             {callers.length > 1
               ? callers.length + 1 + " people"
-              : (callers[0]?.[1].name ?? "Your room is ready")}
+              : (callers[0]?.[1].name ??
+                (s.invite ? "Your room is ready" : "You’re in the call"))}
           </strong>
           <div className="flex items-center justify-center gap-2">
             {s.status === "Connected" && <i className="dot" />}
@@ -563,7 +618,11 @@ export function Call({
       <Closing closes={s.closes} />
       <div className="stage">
         <div
-          className={"feeds tiles-" + stage.length + (focus ? " focused" : "")}
+          className={
+            "feeds tiles-" +
+            Math.min(stage.length, 21) +
+            (focus ? " focused" : "")
+          }
         >
           {stage.map(render)}
         </div>
@@ -649,6 +708,19 @@ export function Call({
             {hidden ? <Eye /> : <EyeOff />}
             {hidden ? "Show me" : "Hide me"}
           </button>
+          {share("narrow")}
+          {pip.supported && (
+            <button
+              aria-pressed={pip.active}
+              onClick={() => {
+                pip.toggle();
+                open(undefined);
+              }}
+            >
+              <PictureInPicture2 />
+              {pip.active ? "Close small window" : "Small window"}
+            </button>
+          )}
           <label>
             Video quality
             <select
@@ -665,6 +737,7 @@ export function Call({
           </label>
         </section>
       )}
+      {sheet === "chat" && <Chat session={s} />}
       {sheet === "people" && (
         <section className="sheet" aria-label="People in this call">
           <div className="person">
@@ -696,6 +769,7 @@ export function Call({
       )}
       <div className="controls">
         <Inputs media={media} />
+        {share("btn wide")}
         <button
           className="btn"
           aria-expanded={sheet === "more"}

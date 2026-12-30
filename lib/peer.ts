@@ -1,7 +1,8 @@
 import { Capture, Slot, Tracks } from "./media";
-import { Signal } from "./protocol";
+import { chat, Signal } from "./protocol";
 import { Monitor } from "./quality";
-const slots: Slot[] = ["front", "rear", "mic"];
+const slots: Slot[] = ["front", "rear", "mic", "screen"];
+const kind = (slot: Slot) => (slot === "mic" ? "audio" : "video");
 // Prefer the format that repeats recent voice data, so a lost packet is not
 // heard. Both sides must ask for it. Others keep their default order.
 export function protectVoice(pc: RTCPeerConnection) {
@@ -37,6 +38,36 @@ export class Peer {
   hand = false;
   get raised() {
     return !!this.active.hand;
+  }
+  // Text from the other person.
+  heard: (text: string) => void = () => {};
+  private channel?: RTCDataChannel;
+  private received = { count: 0, until: 0 };
+  private listen() {
+    if (this.channel) return;
+    this.channel = this.pc.createDataChannel("chat", {
+      negotiated: true,
+      id: 0,
+    });
+    this.channel.onmessage = ({ data }) => {
+      if (Date.now() > this.received.until)
+        this.received = { count: 0, until: Date.now() + 10000 };
+      if (
+        ++this.received.count > 60 ||
+        typeof data !== "string" ||
+        data.length > 4096
+      )
+        return;
+      try {
+        this.heard(chat.parse(JSON.parse(data)).text);
+      } catch {
+        // Ignore anything that is not a chat message.
+      }
+    };
+  }
+  say(text: string) {
+    if (this.channel?.readyState === "open")
+      this.channel.send(JSON.stringify({ type: "chat", text }));
   }
   private retries = 0;
   private manual = false;
@@ -90,13 +121,13 @@ export class Peer {
           },
         });
     };
-    // The first offer allocates exactly two video sections followed by one audio section.
+    // The first offer allocates front, rear, microphone and screen, then chat.
     if (!polite) {
       for (const slot of slots)
-        pc.addTransceiver(
-          media.tracks[slot] ?? (slot === "mic" ? "audio" : "video"),
-          { direction: "sendrecv" },
-        );
+        pc.addTransceiver(media.tracks[slot] ?? kind(slot), {
+          direction: "sendrecv",
+        });
+      this.listen();
       protectVoice(pc);
       this.sync();
     }
@@ -166,8 +197,8 @@ export class Peer {
     const ts = this.pc.getTransceivers();
     if (!ts.length) return;
     if (
-      ts.length !== 3 ||
-      ts.some((t, i) => t.receiver.track.kind !== (i === 2 ? "audio" : "video"))
+      ts.length !== slots.length ||
+      ts.some((t, i) => t.receiver.track.kind !== kind(slots[i]))
     )
       throw Error("Unexpected tracks");
     for (const [i, t] of ts.entries()) {
@@ -178,7 +209,7 @@ export class Peer {
     this.announce();
   }
   announce() {
-    const { front, rear, mic } = this.media.tracks;
+    const { front, rear, mic, screen } = this.media.tracks;
     if (!this.closed)
       this.send({
         type: "activity",
@@ -188,6 +219,7 @@ export class Peer {
           rear: !!rear,
           mic: !!mic?.enabled,
           hand: this.hand,
+          screen: !!screen,
         },
       });
   }
@@ -224,6 +256,8 @@ export class Peer {
       await pc.setRemoteDescription(m.description);
       for (const c of this.pending.splice(0)) await pc.addIceCandidate(c);
       if (offer) {
+        // The offer already has a place for chat, so this needs no new offer.
+        if (!this.manual) this.listen();
         await this.replace();
         protectVoice(pc);
         await this.describe();
@@ -240,6 +274,7 @@ export class Peer {
       this.pc.onconnectionstatechange =
       this.pc.ontrack =
         null;
+    if (this.channel) this.channel.onmessage = null;
     this.pc.getReceivers().forEach((r) => r.track.stop());
     this.pc.close();
   }

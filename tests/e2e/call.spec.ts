@@ -97,7 +97,6 @@ test("approval, dual media negotiation, controls, interruption and teardown", as
   await guest.evaluate(() =>
     (window as unknown as Window & { drop: () => void }).drop(),
   );
-  await expect(page.getByText("Reconnecting")).toBeVisible();
   await expect.poll(() => guest.evaluate(() => window.pcs.length)).toBe(2);
   await expect(guest.getByText("Connected", { exact: true })).toBeVisible();
   await expect
@@ -198,6 +197,7 @@ test("starting a call needs only a name, then waits on the call screen", async (
     const first = sdp.match(/m=audio \d+ \S+ (\d+)/)![1];
     expect(sdp).toContain(`a=rtpmap:${first} red/`);
   }
+  await guest.getByText("End call").click();
   await guest.close();
   // Alone, there is nobody to confirm with.
   await expect(page.getByText("Waiting for others to join")).toBeVisible();
@@ -673,7 +673,8 @@ test("shares the link, chimes, stays awake, warns before closing and confirms le
   await expect(page.getByText("This room closes in 4 minutes.")).toBeVisible();
   expect(await fits(page)).toBe(true);
 
-  expect(await leaving()).toBe(true);
+  // A refresh returns to the call, so nothing needs a warning.
+  expect(await leaving()).toBe(false);
   await page.getByText("End call").click();
   await page.getByText("Stay", { exact: true }).click();
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
@@ -797,5 +798,157 @@ test("the floating view drags inside the call and swaps when tapped", async ({
   await expect(own.locator(".tile")).toHaveText([/Guest/, /Guest/]);
   await page.getByLabel("Focus You · front").click();
   await expect(own.locator(".tile")).toHaveText([/You/, /You/]);
+  await guest.close();
+});
+
+test("the host refreshes and rejoins, and keeps a muted microphone muted", async ({
+  page,
+  browser,
+}) => {
+  await prepare(page, "Host", "/call#create", true);
+  const link = await page.getByLabel("Invitation link").inputValue();
+  // Refreshing while alone keeps the same link.
+  await page.reload();
+  await expect(page.getByLabel("Invitation link")).toHaveValue(link);
+  const guest = await browser.newPage();
+  await prepare(guest, "Guest", link, true);
+  await page.getByText("Accept call").click();
+  await expect(guest.getByText("Connected", { exact: true })).toBeVisible();
+  await page.getByText("Mute", { exact: true }).click();
+  await expect(guest.getByLabel("Host muted")).toHaveCount(1);
+
+  for (const tab of [page, guest]) {
+    await tab.reload();
+    for (const each of [page, guest]) {
+      await expect(each.getByText("Connected", { exact: true })).toBeVisible();
+      await expect(each.locator("video")).toHaveCount(2);
+    }
+    await expect(page.getByText("Unmute")).toBeVisible();
+    await expect(guest.getByLabel("Host muted")).toHaveCount(1);
+    await expect(page.locator("audio")).toHaveCount(1);
+  }
+  // Nobody was asked for approval or a name again.
+  await expect(page.locator(".knock")).toHaveCount(0);
+
+  await endForEveryone(page);
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  await expect(guest.getByText("Call ended")).toBeVisible();
+  expect(await guest.evaluate(() => sessionStorage.length)).toBe(0);
+  // A finished call does not come back.
+  await page.reload();
+  await expect(page.getByText("Join a call")).toBeVisible();
+  await guest.close();
+});
+test("starting a new call closes the one this tab left behind", async ({
+  page,
+  browser,
+}) => {
+  await prepare(page, "Host", "/call#create", true);
+  const link = await page.getByLabel("Invitation link").inputValue();
+  await page.goto("/");
+  await page.getByText("Start call").click();
+  await expect(page.getByPlaceholder("Your display name")).toBeVisible();
+  const guest = await browser.newPage();
+  await prepare(guest, "Guest", link, true);
+  await expect(guest.getByText(/Room unavailable/)).toBeVisible();
+  await guest.close();
+});
+test("chats privately, shares a screen and keeps a small window", async ({
+  page,
+  browser,
+}) => {
+  const frames: string[] = [];
+  page.on("websocket", (s) =>
+    s.on("framesent", ({ payload }) => frames.push(String(payload))),
+  );
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1280;
+      canvas.height = 720;
+      const ctx = canvas.getContext("2d")!;
+      setInterval(() => {
+        ctx.fillStyle = "navy";
+        ctx.fillRect(0, 0, 1280, 720);
+        ctx.fillStyle = "white";
+        ctx.fillRect((Date.now() / 10) % 1200, 100, 60, 60);
+      }, 60);
+      return canvas.captureStream(15);
+    };
+  });
+  await prepare(page, "Host", "/call#create", true);
+  const guest = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await prepare(
+    guest,
+    "Guest",
+    await page.getByLabel("Invitation link").inputValue(),
+    true,
+  );
+  await page.getByText("Accept call").click();
+  for (const tab of [page, guest])
+    await expect(tab.getByText("Connected", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Chat" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("Hello <b>there</b>");
+  await page.getByLabel("Send message").click();
+  await guest.getByRole("button", { name: "Chat, 1 new" }).click();
+  await expect(guest.locator(".messages p")).toHaveText(
+    "HostHello <b>there</b>",
+  );
+  if (process.env.SCREENSHOTS)
+    await guest.screenshot({
+      path: process.env.SCREENSHOTS + "/chat.png",
+      animations: "disabled",
+    });
+  await guest.getByLabel("Message", { exact: true }).fill("Hi");
+  await guest.getByLabel("Message", { exact: true }).press("Enter");
+  await expect(page.locator(".messages p")).toHaveCount(2);
+  await expect(page.locator(".messages .own")).toHaveCount(1);
+  for (const tab of [page, guest]) {
+    await tab.keyboard.press("Escape");
+    await expect(tab.getByRole("button", { name: "Chat" })).toHaveText("");
+  }
+  expect(frames.join("")).not.toContain("there");
+
+  // A shared screen fills the other person's view by itself.
+  await page.getByText("Share screen").click();
+  await expect(guest.getByLabel("Focus Host · screen")).toBeVisible();
+  await expect(guest.locator(".feeds .tile:visible")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      guest
+        .locator(".screen video")
+        .evaluate((v) => (v as HTMLVideoElement).videoWidth),
+    )
+    .toBe(1280);
+  if (process.env.SCREENSHOTS)
+    await guest.screenshot({ path: process.env.SCREENSHOTS + "/screen.png" });
+  await guest.getByLabel("Grid layout").click();
+  await expect(guest.locator(".feeds .tile:visible")).toHaveCount(2);
+  // On a narrow screen, sharing moves into More so that every button fits.
+  for (const label of ["Mute", "End call"])
+    await expect(guest.getByText(label, { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  await guest.getByText("More", { exact: true }).click();
+  await expect(guest.locator(".sheet .narrow")).toBeDisabled();
+  await guest.keyboard.press("Escape");
+  await page.getByText("Stop sharing").click();
+  await expect(guest.locator(".screen")).toHaveCount(0);
+
+  // The small window survives changes to the call.
+  const open = () => guest.evaluate(() => !!document.pictureInPictureElement);
+  await guest.getByText("More", { exact: true }).click();
+  await guest.getByText("Small window").click();
+  await expect.poll(open).toBe(true);
+  await page.getByText("Front on").click();
+  await expect(guest.locator("video")).toHaveCount(1);
+  expect(await open()).toBe(true);
+  await guest.getByText("More", { exact: true }).click();
+  await guest.getByText("Close small window").click();
+  await expect.poll(open).toBe(false);
+  await endForEveryone(page);
   await guest.close();
 });

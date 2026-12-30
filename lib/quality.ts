@@ -15,12 +15,19 @@ const total = 6000;
 const limits = { Auto: 3000, 360: 700, 480: 1200, 720: 3000, 1080: 5000 };
 // The most each camera may use, in kbps. The browser adapts below this to suit
 // the network. A cap that followed its estimate would hold that estimate down.
-export function budget(q: Quality, count: number, connections = 1) {
+// A shared screen takes up to half of the total, and cameras divide the rest.
+export function budget(
+  q: Quality,
+  count: number,
+  connections = 1,
+  sharing = false,
+) {
   const limit = limits[q];
   return Math.floor(
     Math.min(
       limit,
-      Math.max(total, limit * 2) / (Math.max(count, 1) * connections),
+      (sharing ? total / 2 : Math.max(total, limit * 2)) /
+        (Math.max(count, 1) * connections),
     ),
   );
 }
@@ -39,6 +46,16 @@ export function videoLimits(
     maxBitrate: target * 1000,
     maxFramerate: target < 400 ? 15 : 30,
     scaleResolutionDownBy: Math.max(1, size / most),
+  };
+}
+export function screenLimits(
+  connections: number,
+  { width = 1920, height = 1080 }: MediaTrackSettings = {},
+) {
+  return {
+    maxBitrate: Math.floor(Math.min(2500, total / 2 / connections)) * 1000,
+    maxFramerate: connections > 3 ? 8 : 15,
+    scaleResolutionDownBy: Math.max(1, Math.min(width, height) / 1080),
   };
 }
 // After a slow start or a dip, the browser takes up to a minute to enlarge the
@@ -151,10 +168,22 @@ export class Monitor {
       );
     }
     this.previous = now;
-    const live = pc.getTransceivers().filter((t) => t.sender.track);
-    const cameras = live.filter((t) => t.sender.track?.kind === "video").length;
-    const target = budget(quality, cameras, connections);
+    const all = pc.getTransceivers();
+    const screen = all[3]?.sender;
+    const live = all.filter((t) => t.sender.track);
+    const cameras = live.filter(
+      (t) => t.sender.track?.kind === "video" && t.sender !== screen,
+    ).length;
+    const target = budget(quality, cameras, connections, !!screen?.track);
     for (const { sender, mid } of live) {
+      if (sender === screen) {
+        await this.apply(
+          sender,
+          screenLimits(connections, sender.track?.getSettings()),
+          "maintain-resolution",
+        );
+        continue;
+      }
       if (sender.track?.kind !== "video") {
         await this.apply(sender, voiceLimits(connections, metrics.available));
         continue;

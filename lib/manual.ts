@@ -1,7 +1,7 @@
 import { decode, encode, exchangeLifetime, Packet } from "./exchange";
 import { Capture } from "./media";
 import { Peer, protectVoice } from "./peer";
-import { message } from "./protocol";
+import { chat, message } from "./protocol";
 import type { Emoji } from "./protocol";
 import { Session } from "./session";
 
@@ -66,7 +66,7 @@ export class ManualSession extends Session {
         await pc.setRemoteDescription({ type: "offer", sdp: offer.sdp });
         for (const t of pc.getTransceivers()) t.direction = "sendrecv";
       } else {
-        for (const kind of ["video", "video", "audio"])
+        for (const kind of ["video", "video", "audio", "video"])
           pc.addTransceiver(kind, { direction: "sendrecv" });
       }
       protectVoice(pc);
@@ -96,10 +96,13 @@ export class ManualSession extends Session {
           if (
             ++count > 120 ||
             typeof e.data !== "string" ||
-            e.data.length > 1024
+            e.data.length > 4096
           )
             throw Error();
-          const m = message.parse(JSON.parse(e.data));
+          const data: unknown = JSON.parse(e.data);
+          const text = chat.safeParse(data);
+          if (text.success) return this.hear(this.other, text.data.text);
+          const m = message.parse(data);
           if (m.type === "leave") this.end("The other participant left.");
           else if (m.type === "activity") this.peer?.signal(m);
           else if (m.type === "reaction") this.show(this.other, m.emoji);
@@ -153,6 +156,10 @@ export class ManualSession extends Session {
     if (this.channel?.readyState === "open")
       this.channel.send(JSON.stringify({ type: "reaction", epoch: 1, emoji }));
     this.show("You", emoji);
+  }
+  protected override deliver(text: string) {
+    if (this.channel?.readyState === "open")
+      this.channel.send(JSON.stringify({ type: "chat", text }));
   }
   decline() {
     this.answer = undefined;

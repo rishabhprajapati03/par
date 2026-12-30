@@ -90,6 +90,13 @@ test("one link and reply connect two browsers without any shared server", async 
       .toBe(4);
     await expect(tab.locator("audio")).toHaveCount(1);
   }
+  await page.getByRole("button", { name: "Chat" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("Hello");
+  await page.getByLabel("Send message").click();
+  await expect(
+    guest.getByRole("button", { name: "Chat, 1 new" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByText("Rear on").click();
   await expect(guest.locator("video")).toHaveCount(3);
   await guest.getByText("Mute", { exact: true }).click();

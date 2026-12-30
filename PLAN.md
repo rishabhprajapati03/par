@@ -4,20 +4,21 @@ Veylo becomes a group video call for up to ten people. Guests join from a short 
 
 ## Progress
 
-| Phase | Goal                                     | Covers             | Status                 |
-| ----- | ---------------------------------------- | ------------------ | ---------------------- |
-| 0     | Record a working baseline                |                    | Done                   |
-| 1     | Short links and no reply code            | R2, R3             | Done                   |
-| 2     | Hide windows for cameras that are off    | R1                 | Done                   |
-| 3     | Calls with up to ten people              | R4                 | Done                   |
-| 4     | Easier sharing and host approval         | R2, R3, I4, I7     | Done                   |
-| 5     | More reliable calls                      | I1, I2, I3, I5, I6 | Done                   |
-| 6     | Full check and updated guides            | All                | Real phones left       |
-| 7     | Dependable calls on the free Render plan | F1 to F3           | Built, live check left |
-| 8     | Calls that connect on any network        | T1                 | Not started            |
-| 9     | Ready for the public                     | P1, P2             | Not started            |
-| 10    | WhatsApp-style screens and call extras   | U1 to U6           | Done                   |
-| 11    | Better quality and a simpler start       | Q1 to Q4, S1 to S4 | Built, live check left |
+| Phase | Goal                                      | Covers               | Status                 |
+| ----- | ----------------------------------------- | -------------------- | ---------------------- |
+| 0     | Record a working baseline                 |                      | Done                   |
+| 1     | Short links and no reply code             | R2, R3               | Done                   |
+| 2     | Hide windows for cameras that are off     | R1                   | Done                   |
+| 3     | Calls with up to ten people               | R4                   | Done                   |
+| 4     | Easier sharing and host approval          | R2, R3, I4, I7       | Done                   |
+| 5     | More reliable calls                       | I1, I2, I3, I5, I6   | Done                   |
+| 6     | Full check and updated guides             | All                  | Real phones left       |
+| 7     | Dependable calls on the free Render plan  | F1 to F3             | Built, live check left |
+| 8     | Calls that connect on any network         | T1                   | Not started            |
+| 9     | Ready for the public                      | P1, P2               | Not started            |
+| 10    | WhatsApp-style screens and call extras    | U1 to U6             | Done                   |
+| 11    | Better quality and a simpler start        | Q1 to Q4, S1 to S4   | Built, live check left |
+| 12    | Stay in the call, chat and screen sharing | B1 to B4, L2, L4, L5 | Built, live check left |
 
 ## How we work
 
@@ -263,9 +264,28 @@ Requested on 2026-12-30 and built before phase 8. Quality is the main focus.
 
 Weak networks and phone heat were not tested. When two full HD senders shared this computer, its processor was overloaded and the frame rate dropped.
 
+### Phase 12. Stay in the call, chat and screen sharing
+
+Requested on 2026-12-30 and built before phase 8. The free Render plan stays. Video, voice, screens and chat go directly between people, so the server only introduces them.
+
+The meeting was lost when the host switched apps because the server closed the room about 50 seconds after the phone paused the page, the page could give up on its return, and a reload lost the room key.
+
+- [x] B1: hold the host's place for ten minutes and a guest's for two, and show **Away**: `lib/rooms.ts`, `lib/session.ts`
+- [x] B2: reconnect at once on return, and reopen cameras the phone closed: `lib/session.ts`, `lib/media.ts`
+- [x] B3: small window over other apps (picture-in-picture): `components/Pip.ts`
+- [x] B4: never close the host's room because one guest cannot connect: `lib/session.ts`
+- [x] L2: host and guests can refresh and rejoin, with muted devices staying off: `lib/rejoin.ts`, `components/Room.tsx`
+- [x] L4: screen sharing in desktop browsers: `lib/media.ts`, `lib/quality.ts`
+- [x] L5: text chat that never reaches the server: `lib/peer.ts`, `components/Chat.tsx`
+- [ ] After deployment, on an Android phone and an iPhone: switch apps for two minutes as host, refresh, and try **Small window**
+
+L2 keeps the room key in the tab's session storage until the person leaves. This replaces the earlier rule of memory only.
+
+**Result on 2026-12-30:** all automated checks passed. With the host's browser fully suspended for 75 seconds, the guest saw **Away** and the host returned to the same call. Real phones were not tested.
+
 ## Rules to keep
 
-- Keep the media order: front, rear, microphone.
+- Keep the media order: front, rear, microphone, screen.
 - Discard camera permission results that arrive after the user has left.
 - Update `lib/protocol.ts` for both directions before adding a signaling message.
 - Never log names, tokens, invitations or connection details.
@@ -273,12 +293,9 @@ Weak networks and phone heat were not tested. When two full HD senders shared th
 
 ## Later
 
-| ID  | Improvement                 | Note                                                                                     |
-| --- | --------------------------- | ---------------------------------------------------------------------------------------- |
-| L2  | Host can refresh and rejoin | Needs the host key kept in browser storage, which the current privacy rules do not allow |
-| L4  | Screen sharing              | Needs a media slot beyond the current front, rear and microphone                         |
-| L5  | Text chat                   | Needs new messages and a privacy decision                                                |
-| L6  | Media server                | For smooth large calls                                                                   |
+| ID  | Improvement         | Note                                                                                  |
+| --- | ------------------- | ------------------------------------------------------------------------------------- |
+| L6  | Media server (paid) | Lowest priority. At most about 20 people use the app, and each call is limited to ten |
 
 ## Deployment
 

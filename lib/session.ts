@@ -7,6 +7,8 @@ import type {
 } from "./protocol";
 import { serverMessage } from "./protocol";
 import { Peer } from "./peer";
+import { rejoin } from "./rejoin";
+import type { Rejoin } from "./rejoin";
 export function parseInvite(value: string, manual = false) {
   const code = value.trim().toUpperCase();
   if (!manual && /^[A-HJ-NP-Z2-9]{6}$/.test(code)) return code;
@@ -23,11 +25,21 @@ export function parseInvite(value: string, manual = false) {
   } catch {}
 }
 const unreachable = "Can’t connect";
+const away = "Away";
 const starting = "Starting the server. This can take a minute.";
 // A sleeping server needs about a minute, so allow two before giving up.
 const startLimit = 120000;
+// Match how long the server keeps a place for someone who drops.
+const hostLimit = 600000;
+const guestLimit = 120000;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-type Participant = { peer: Peer; name: string; remote: Tracks; status: string };
+type Participant = {
+  peer: Peer;
+  name: string;
+  remote: Tracks;
+  status: string;
+  away?: boolean;
+};
 export class Session {
   phase: "preview" | "connecting" | "waiting" | "call" | "done" = "preview";
   peer?: Peer;
@@ -52,10 +64,10 @@ export class Session {
   // One unreachable person must not hide that the rest of the call works.
   private summarize() {
     if (this.offline || this.socket?.readyState !== WebSocket.OPEN) return;
+    const all = [...this.participants.values()].map((p) => p.status);
     this.status =
-      [...this.participants.values()].find(
-        (p) => p.status !== "Connected" && p.status !== unreachable,
-      )?.status ?? "Connected";
+      all.find((s) => !["Connected", unreachable, away].includes(s)) ??
+      (all.includes("Connected") ? "Connected" : (all[0] ?? ""));
   }
   private resetPeers() {
     for (const p of this.participants.values()) p.peer.close();
@@ -88,6 +100,22 @@ export class Session {
       this.send({ type: "reaction", epoch, emoji });
     this.show("You", emoji);
   }
+  // Kept in memory only. People who join later do not see earlier messages.
+  messages: { id: number; name: string; text: string; own: boolean }[] = [];
+  protected hear(name: string, text: string, own = false) {
+    const id = (this.messages.at(-1)?.id ?? 0) + 1;
+    this.messages = [...this.messages.slice(-199), { id, name, text, own }];
+    this.change();
+  }
+  protected deliver(text: string) {
+    for (const { peer } of this.participants.values()) peer.say(text);
+  }
+  say(value: string) {
+    const text = value.trim().slice(0, 500);
+    if (!text) return;
+    this.deliver(text);
+    this.hear("You", text, true);
+  }
   remote: Tracks = {};
   status = "";
   reason = "";
@@ -100,6 +128,7 @@ export class Session {
   private auth?: Extract<ClientMessage, { type: "auth" }>;
   private retry?: ReturnType<typeof setTimeout>;
   private deadline = 0;
+  private attempts = 0;
   private failures = 0;
   private reached = false;
   private slow?: ReturnType<typeof setTimeout>;
@@ -161,14 +190,54 @@ export class Session {
         crypto.getRandomValues(new Uint8Array(24)),
         (b) => b.toString(16).padStart(2, "0"),
       ).join("");
-      this.auth = { type: "auth", name, session, room, token };
-      this.connect();
-      clearInterval(this.alive);
-      this.alive = setInterval(() => this.send({ type: "alive" }), 240000);
+      this.open({ name, session, room, token });
     } catch {
       if (!this.disposed)
         this.end("Could not create the room. Please try again.");
     }
+  }
+  private open({ name, session, room, token }: Rejoin) {
+    this.auth = { type: "auth", name, session, room, token };
+    rejoin.save({ name, session, room, token });
+    this.connect();
+    clearInterval(this.alive);
+    this.alive = setInterval(() => this.send({ type: "alive" }), 240000);
+  }
+  // Return to a call after a refresh, or after the phone reloaded the page.
+  resume(saved: Rejoin) {
+    if (this.phase !== "preview") return;
+    this.disposed = this.reached = false;
+    this.phase = "connecting";
+    this.status = "Rejoining your call…";
+    if (saved.token !== "guest")
+      this.invite = location.origin + "/call#" + saved.room;
+    this.open(saved);
+    if (saved.devices) rejoin.devices(saved.devices);
+    this.change();
+  }
+  // Give up a call that this tab held earlier, without joining it again.
+  abandon({ room, token, session }: Rejoin) {
+    rejoin.clear();
+    this.hangUp([room, token, session]);
+  }
+  private hangUp(proof: string[]) {
+    void fetch(this.signalOrigin + "/api/leave", {
+      method: "POST",
+      keepalive: true,
+      redirect: "error",
+      credentials: "omit",
+      headers: { Authorization: "Bearer " + proof.join(".") },
+    }).catch(() => {
+      /* grace period covers total loss of connectivity */
+    });
+  }
+  // The page is visible or online again, so reconnect without waiting.
+  wake() {
+    if (!this.auth || this.disposed) return;
+    this.deadline = 0;
+    if (this.socket) return this.send({ type: "alive" });
+    clearTimeout(this.retry);
+    this.connect();
   }
   send(m: ClientMessage) {
     if (this.socket?.readyState === WebSocket.OPEN)
@@ -190,6 +259,8 @@ export class Session {
       clearTimeout(timeout);
       if (this.socket !== ws) return;
       this.deadline = 0;
+      this.attempts = 0;
+      this.offline = false;
       this.reached = true;
       clearTimeout(this.slow);
       try {
@@ -204,13 +275,20 @@ export class Session {
       this.socket = undefined;
       if (code === 4001 || code === 1008) return this.end("Room unavailable.");
       if (!this.deadline)
-        this.deadline = Date.now() + (this.reached ? 26000 : startLimit);
-      if (Date.now() > this.deadline) return this.end("Connection lost.");
+        this.deadline =
+          Date.now() +
+          (this.reached ? (this.invite ? hostLimit : guestLimit) : startLimit);
+      // A paused page has not really been trying, so judge it once it is back.
+      if (Date.now() > this.deadline && !globalThis.document?.hidden)
+        return this.end("Connection lost.");
       this.offline = true;
       this.status = this.reached ? "Reconnecting" : starting;
       this.request = undefined;
       this.change();
-      this.retry = setTimeout(() => this.connect(), 1200);
+      this.retry = setTimeout(
+        () => this.connect(),
+        Math.min(1200 * 1.2 ** this.attempts++, 5000),
+      );
     };
   }
   private handle(m: ServerMessage) {
@@ -238,27 +316,30 @@ export class Session {
         if (!this.participants.size) {
           this.phase = "waiting";
           this.status = "";
+          this.started = 0;
         }
         break;
-      case "offline":
-        this.offline = true;
-        this.status = "Reconnecting";
+      case "offline": {
+        const gone = m.epoch && this.participants.get(m.epoch);
+        if (gone) {
+          // Their media can outlive their link to the server.
+          gone.away = true;
+          if (gone.status !== "Connected") gone.status = away;
+          this.summarize();
+        } else if (!m.epoch) {
+          this.phase = "call";
+          this.status = "";
+        }
         break;
+      }
       case "departed":
         this.participants.get(m.epoch)?.peer.close();
         this.participants.delete(m.epoch);
         this.peer = this.participants.values().next().value?.peer;
-        this.offline = false;
-        if (this.peer) this.summarize();
-        else {
-          // The room stays open, so the same link still works.
-          this.status = "Reconnecting";
-          this.phase = "waiting";
-          this.started = 0;
-        }
+        // The room stays open, so stay on the call screen for their return.
+        this.summarize();
         break;
       case "start": {
-        this.offline = false;
         this.phase = "call";
         this.closes = Date.now() + m.remaining * 1000;
         const participant: Participant = {
@@ -278,7 +359,8 @@ export class Session {
             (state) => {
               const current = this.participants.get(m.epoch);
               if (!current) return;
-              current.status = state;
+              current.status =
+                current.away && state !== "Connected" ? away : state;
               if (state === "Connected") {
                 this.failures = 0;
                 this.started ||= Date.now();
@@ -290,9 +372,14 @@ export class Session {
               const others = [...this.participants.values()].some(
                 (p) => p !== participant && p.status === "Connected",
               );
-              if (others) {
-                // Reconnecting would interrupt everyone who is connected.
-                participant.status = unreachable;
+              if (
+                participant.away ||
+                others ||
+                (this.invite && this.failures > 1)
+              ) {
+                // Reconnecting would interrupt everyone who is connected, and
+                // the host must never close the room over one bad connection.
+                participant.status = participant.away ? away : unreachable;
                 this.summarize();
                 this.change();
               } else if (++this.failures > 2)
@@ -302,6 +389,7 @@ export class Session {
           ),
         };
         participant.peer.hand = this.hand;
+        participant.peer.heard = (text) => this.hear(m.name, text);
         this.participants.set(m.epoch, participant);
         this.peer ??= participant.peer;
         this.status = "Connecting";
@@ -327,19 +415,10 @@ export class Session {
     clearTimeout(this.retry);
     clearTimeout(this.slow);
     clearInterval(this.alive);
+    if (this.auth) rejoin.clear();
     if (this.auth && this.socket?.readyState !== WebSocket.OPEN) {
       const { room, token, session } = this.auth;
-      void fetch(this.signalOrigin + "/api/leave", {
-        method: "POST",
-        keepalive: true,
-        redirect: "error",
-        credentials: "omit",
-        headers: {
-          Authorization: "Bearer " + [room, token, session].join("."),
-        },
-      }).catch(() => {
-        /* grace period covers total loss of connectivity */
-      });
+      this.hangUp([room, token, session]);
     } else this.send({ type: "leave" });
     this.socket?.close();
     this.socket = undefined;

@@ -6,7 +6,7 @@ The invitation fragment and reply code contain compressed SDP, ICE candidates, d
 
 The browser validates packet shape, size, media sections, type and expiry. Replies must match the random room ID and deadline. The host installs at most one answer. Decline discards the pasted reply locally. Until approval there is no channel for notifying the guest of rejection or cancellation. A malicious peer can misrepresent its name. A link holder can learn candidate addresses before the call. STUN receives network metadata. No local camera or audio tracks are attached before the data channel opens.
 
-The app validates incoming control messages and permits only activity and hangup. Closing the tab or refreshing discards the in-memory connection. A direct network interruption may require a fresh exchange.
+The app validates incoming control messages and permits only activity, reactions, chat and hangup. Closing the tab or refreshing discards the in-memory connection. A direct network interruption may require a fresh exchange.
 
 ## Rooms mode trust boundaries
 
@@ -18,7 +18,9 @@ Room codes use six random symbols from a 32-character alphabet. Codes can be gue
 
 ## Data handling
 
-The service holds names, tokens, sockets and rate counters in memory. It transiently processes SDP and ICE, which can include network identifiers. It makes no database, file, browser storage or cookie writes for calls. It has no capture recorder or media upload route. Media permission is requested locally. A peer cannot enable another person's camera through the protocol. Turning off a camera stops its track, muting disables the audio track, and leaving stops all tracks.
+The service holds names, tokens, sockets and rate counters in memory. It transiently processes SDP and ICE, which can include network identifiers. It makes no database, file or cookie writes for calls. The browser keeps the room code, role key, session, display name and device choices in session storage, so that a refresh can rejoin. Only that tab can read the entry, and it is deleted on leaving. A page that is closed without leaving keeps the entry until the tab is gone. Anyone using the same unlocked tab could rejoin the call. Script injection on this origin would expose it, which the nonce-based CSP guards against.
+
+Chat text travels between browsers on encrypted data channels. It does not pass through the rooms server and is not stored. Messages are validated, limited in size and rate, and shown as plain text. The browser asks which screen or window to share each time. It has no capture recorder or media upload route. Media permission is requested locally. A peer cannot enable another person's camera through the protocol. Turning off a camera stops its track, muting disables the audio track, and leaving stops all tracks.
 
 WebRTC encrypts media in transit. Participants can independently record what they receive. Direct peers can learn network addresses. STUN and TURN providers see connection metadata. Treat the application origin, signaling operator and TLS proxy as trusted. There is no independent fingerprint verification. Keep request bodies, Authorization, WebSocket frames, invitation fragments and ICE details out of logs and tracing. Do not enable proxy access logs containing user metadata.
 

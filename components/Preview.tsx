@@ -7,8 +7,13 @@ export function useCapture() {
   const [media] = useState(() => new Capture(() => render((n) => n + 1)));
   useEffect(() => {
     const stop = () => media.stop();
+    const back = () => {
+      if (!document.hidden) void media.recover();
+    };
     window.addEventListener("pagehide", stop);
+    document.addEventListener("visibilitychange", back);
     return () => {
+      document.removeEventListener("visibilitychange", back);
       window.removeEventListener("pagehide", stop);
       stop();
     };

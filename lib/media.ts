@@ -1,6 +1,6 @@
 export const sides = ["front", "rear"] as const;
 export type Side = (typeof sides)[number];
-export type Slot = Side | "mic";
+export type Slot = Side | "mic" | "screen";
 export type Tracks = Partial<Record<Slot, MediaStreamTrack>>;
 export const modes = ["Auto", "360", "480", "720", "1080"] as const;
 export type Quality = (typeof modes)[number];
@@ -110,6 +110,7 @@ export class Capture {
   message = "";
   quality: Quality = "Auto";
   private generation = 0;
+  private lost = new Set<Side | "mic">();
   constructor(public change: () => void) {}
   private release(slot: Slot) {
     const track = this.tracks[slot];
@@ -125,7 +126,8 @@ export class Capture {
   }
   stop() {
     this.generation++;
-    for (const s of [...sides, "mic"] as const) this.release(s);
+    for (const s of [...sides, "mic", "screen"] as const) this.release(s);
+    this.lost.clear();
     this.single = false;
     this.autoHeight = 720;
     this.devices = [];
@@ -142,7 +144,7 @@ export class Capture {
     }
     return stream;
   }
-  private attach(slot: Slot, track: MediaStreamTrack) {
+  private attach(slot: Side | "mic", track: MediaStreamTrack) {
     this.tracks[slot] = track;
     if (slot !== "mic") {
       track.onmute = track.onunmute = () => this.checkCameras();
@@ -151,7 +153,10 @@ export class Capture {
     track.onended = () => {
       if (this.tracks[slot] !== track) return;
       this.release(slot);
-      if (slot !== "mic" && this.tracks[opposite(slot)]) {
+      if (globalThis.document?.hidden) {
+        // Phones take the camera away from background pages. Reopen it later.
+        this.lost.add(slot);
+      } else if (slot !== "mic" && this.tracks[opposite(slot)]) {
         this.fallback();
         this.message = "Camera interrupted. " + this.message;
       } else
@@ -171,7 +176,12 @@ export class Capture {
           ...constraints(this.height),
           ...(id
             ? { deviceId: { exact: id } }
-            : { facingMode: { exact: facing[side] } }),
+            : {
+                // Until the devices are known, accept the only camera there is.
+                facingMode: this.devices.length
+                  ? { exact: facing[side] }
+                  : { ideal: facing[side] },
+              }),
         },
       },
       g,
@@ -190,6 +200,16 @@ export class Capture {
       throw new DOMException("Duplicate camera", "DuplicateCamera");
     }
     this.attach(side, track);
+    if (!this.devices.length) {
+      this.ids[side] = actual;
+      this.devices = await this.cameras();
+    }
+  }
+  private async cameras() {
+    const inputs = await navigator.mediaDevices
+      .enumerateDevices()
+      .catch(() => []);
+    return inputs.filter((d) => d.kind === "videoinput");
   }
   private async initialStream(g: number): Promise<MediaStream> {
     try {
@@ -277,7 +297,64 @@ export class Capture {
       await this.camera(primary, g);
     }
   }
-  async start(single = false) {
+  // Bring back what the phone interrupted while the page was in the background.
+  async recover() {
+    const g = this.generation;
+    if (this.busy) return;
+    // Tracks often resume by themselves shortly after the page returns.
+    await new Promise((done) => setTimeout(done, 1500));
+    if (g !== this.generation || document.hidden) return;
+    for (const slot of [...sides, "mic"] as const)
+      if (this.tracks[slot]?.muted) {
+        this.release(slot);
+        this.lost.add(slot);
+      }
+    for (const slot of [...this.lost]) {
+      if (g !== this.generation || this.busy) return;
+      this.lost.delete(slot);
+      if (!this.tracks[slot]) await this.toggle(slot);
+    }
+  }
+  private choosing = false;
+  async share() {
+    if (this.tracks.screen) {
+      this.release("screen");
+      return this.change();
+    }
+    if (this.choosing) return;
+    const g = this.generation;
+    this.choosing = true;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 15, max: 30 } },
+      });
+      const track = stream.getVideoTracks()[0];
+      if (g !== this.generation) return track.stop();
+      // Keep text sharp, even if that means fewer frames.
+      track.contentHint = "detail";
+      this.tracks.screen = track;
+      track.onended = () => {
+        if (this.tracks.screen !== track) return;
+        this.release("screen");
+        this.change();
+      };
+    } catch (error) {
+      // Closing the browser's picker is a choice, not a problem.
+      if (
+        g === this.generation &&
+        !(error instanceof Error && error.name === "NotAllowedError")
+      )
+        this.message = "Screen sharing is not available on this device.";
+    } finally {
+      this.choosing = false;
+    }
+    this.change();
+  }
+  // After a refresh, wants says which devices were on, so none opens by surprise.
+  async start(
+    single = false,
+    wants?: { front: boolean; rear: boolean; mic: boolean },
+  ) {
     if (this.busy) return;
     this.stop();
     const g = this.generation;
@@ -289,7 +366,9 @@ export class Capture {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-      this.attach("mic", stream.getAudioTracks()[0]);
+      const mic = stream.getAudioTracks()[0];
+      if (wants) mic.enabled = wants.mic;
+      this.attach("mic", mic);
       const first = stream.getVideoTracks()[0];
       const { deviceId, facingMode } = first.getSettings();
       const side: Side =
@@ -297,13 +376,13 @@ export class Capture {
         (!facingMode && /back|rear|environment/i.test(first.label))
           ? "rear"
           : "front";
-      this.attach(side, first);
+      const wanted = wants?.[side] ?? true;
+      if (wanted) this.attach(side, first);
+      else first.stop();
       this.ids[side] = deviceId;
-      const inputs = await navigator.mediaDevices
-        .enumerateDevices()
-        .catch(() => []);
+      const cameras = await this.cameras();
       if (g !== this.generation) return;
-      this.devices = inputs.filter((d) => d.kind === "videoinput");
+      this.devices = cameras;
       const rest = this.devices.filter((d) => d.deviceId !== deviceId);
       const other = opposite(side);
       const match = rest.find((d) =>
@@ -315,7 +394,10 @@ export class Capture {
         match?.deviceId ?? (!facingMode ? rest[0]?.deviceId : undefined);
       if (this.devices.length === 1 && !this.ids[side])
         this.ids[side] = this.devices[0].deviceId;
-      if (!single) await this.dual(side, g);
+      if (wants?.[other] ?? !single) {
+        if (wanted) await this.dual(side, g);
+        else await this.camera(other, g);
+      }
     } catch {
       if (g !== this.generation) return;
       this.stop();
@@ -330,7 +412,7 @@ export class Capture {
       }
     }
   }
-  async toggle(slot: Slot, swap = false) {
+  async toggle(slot: Side | "mic", swap = false) {
     if (this.busy) return;
     const g = this.generation;
     this.message = "";

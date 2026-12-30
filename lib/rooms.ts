@@ -44,7 +44,10 @@ export class Rooms {
   members = new Map<Channel, { id: string; member: Member }>();
   constructor(
     private ttl = 3600000,
-    private grace = 30000,
+    // Phones pause pages in the background, so allow time to come back. The
+    // room depends on the host, who gets longer.
+    private grace = 120000,
+    private hostGrace = 600000,
   ) {}
   create(): Credentials | null {
     if (this.rooms.size >= 2000) return null;
@@ -156,15 +159,18 @@ export class Rooms {
     if (!m) return;
     this.members.delete(ch);
     m.member.channel = undefined;
-    m.member.until = Date.now() + this.grace;
     const r = this.rooms.get(m.id);
+    m.member.until =
+      Date.now() + (r?.host === m.member ? this.hostGrace : this.grace);
 
     if (!r) return;
     if (!m.member.approved) this.pending(r);
     else
-      for (const pair of r.pairs.values())
+      for (const [epoch, pair] of r.pairs)
         if (pair.includes(m.member))
-          pair.find((p) => p !== m.member)?.channel?.send({ type: "offline" });
+          pair
+            .find((p) => p !== m.member)
+            ?.channel?.send({ type: "offline", epoch });
   }
   leave(id: string, token: string, session: string) {
     const r = this.rooms.get(id);

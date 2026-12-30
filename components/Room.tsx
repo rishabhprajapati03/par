@@ -7,6 +7,7 @@ import { Header } from "@/components/Header";
 import { Inputs, Lens, Limit, useCapture } from "@/components/Preview";
 import { Call } from "@/components/Call";
 import { Session, parseInvite } from "@/lib/session";
+import { rejoin } from "@/lib/rejoin";
 import { ArrowRight, Video } from "lucide-react";
 export default function Room({
   signalOrigin,
@@ -29,23 +30,59 @@ export default function Room({
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const initial = useRef(false);
-  const { mic, front, rear } = media.tracks;
+  const leaving = useRef(false);
+  const asked = useRef(false);
+  const { mic, front, rear, screen } = media.tracks;
   const peer = s.peer;
   useEffect(() => {
     for (const [, caller] of s.callers) caller.peer.sync();
-  }, [s, peer, front, rear, mic, mic?.enabled, media.quality]);
+  }, [s, peer, front, rear, screen, mic, mic?.enabled, media.quality]);
+  const joined = s.phase === "waiting" || s.phase === "call";
+  useEffect(() => {
+    // Closing the page also stops every device, which is not a choice to keep.
+    if (!manual && joined && !media.busy && !leaving.current)
+      rejoin.devices({ front: !!front, rear: !!rear, mic: !!mic?.enabled });
+  }, [manual, joined, media, media.busy, front, rear, mic, mic?.enabled]);
   useEffect(() => {
     if (!initial.current) {
       initial.current = true;
       const invite = parseInvite(location.href, manual);
       const host = location.hash === "#create";
+      const saved = manual ? undefined : rejoin.load();
+      // A refresh has no fragment, and a repeated link names the same room.
+      const back =
+        saved &&
+        (!location.hash || invite === saved.room) &&
+        s instanceof Session;
       history.replaceState(null, "", "/call");
       queueMicrotask(() => {
+        if (back) {
+          const { devices, token } = saved;
+          asked.current = true;
+          if (!devices || devices.front || devices.rear || devices.mic)
+            void media.start(true, devices);
+          setMode(token === "guest" ? "join" : "create");
+          setCode(token === "guest" ? saved.room : "");
+          s.resume(saved);
+          return;
+        }
+        if (saved) s.abandon(saved);
         setMode(host ? "create" : "join");
         setCode(host ? "" : invite || "");
       });
     }
-    const leave = () => s.end();
+    // A refresh looks the same as closing the page, so keep the place. The
+    // server frees it if nobody returns.
+    const leave = () => {
+      leaving.current = true;
+      if (manual) s.end();
+    };
+    const returned = (e: PageTransitionEvent) => {
+      if (e.persisted) location.reload();
+    };
+    const wake = () => {
+      if (!document.hidden) s.wake();
+    };
     // Opening a link in this tab only changes the fragment, so load it afresh.
     // During a call, drop it from the address instead of leaving.
     const open = () => {
@@ -55,24 +92,29 @@ export default function Room({
     };
     window.addEventListener("hashchange", open);
     window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", returned);
+    window.addEventListener("online", wake);
+    document.addEventListener("visibilitychange", wake);
     return () => {
+      window.removeEventListener("pageshow", returned);
+      window.removeEventListener("online", wake);
+      document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("hashchange", open);
       window.removeEventListener("pagehide", leave);
       s.dispose();
     };
-  }, [s, manual]);
+  }, [s, manual, media]);
   // Opening the call page is the request to call, so ask for devices at once.
-  const asked = useRef(false);
   const ready = mode === "create" || (mode === "join" && !!code);
   useEffect(() => {
     if (!ready || asked.current) return;
     asked.current = true;
     void media.start(true);
   }, [ready, media]);
-  const live = s.phase === "waiting" || s.phase === "call";
+  const live = manual && joined;
   useEffect(() => {
     if (!live) return;
-    // A refresh or a closed tab ends the session, so ask first.
+    // A refresh ends a manual call, so ask first.
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
@@ -99,10 +141,7 @@ export default function Room({
     </label>
   );
   // The host waits on the call screen, so guests join it without a page change.
-  if (
-    (s.phase === "call" && peer) ||
-    (s.phase === "waiting" && host && !manual)
-  )
+  if (s.phase === "call" || (s.phase === "waiting" && host && !manual))
     return <Call session={s} media={media} peer={peer} />;
   return (
     <>

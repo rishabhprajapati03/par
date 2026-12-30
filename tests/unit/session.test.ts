@@ -98,6 +98,75 @@ it("returns to the waiting room when the last guest leaves", async () => {
   start(2);
   expect(session.phase).toBe("call");
 });
+it("keeps the call while someone is away and while the page is paused", async () => {
+  const { session, socket, receive, start } = await joined();
+  start(1);
+  peers[0].status("Connected");
+  receive({ type: "offline", epoch: 1 });
+  expect(session.status).toBe("Connected");
+  peers[0].status("Reconnecting");
+  expect(session.status).toBe("Away");
+  for (let n = 0; n < 5; n++) peers[0].fail();
+  expect(session.phase).toBe("call");
+  expect(socket.close).not.toHaveBeenCalled();
+  receive({ type: "departed", epoch: 1 });
+  expect(session.phase).toBe("call");
+
+  vi.useFakeTimers();
+  try {
+    // The phone pauses the page for a long time, then shows it again.
+    vi.stubGlobal("document", { hidden: true });
+    socket.onclose!({ code: 1006 });
+    vi.setSystemTime(Date.now() + 9 * 60000);
+    await vi.advanceTimersByTimeAsync(1500);
+    FakeSocket.all.at(-1)!.onclose!({ code: 1006 });
+    expect(session.phase).toBe("call");
+    vi.stubGlobal("document", { hidden: false });
+    const before = FakeSocket.all.length;
+    session.wake();
+    expect(FakeSocket.all.length).toBe(before + 1);
+    FakeSocket.all.at(-1)!.onclose!({ code: 1006 });
+    expect(session.phase).toBe("call");
+    session.end();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("never closes the host's room over one bad connection", async () => {
+  vi.stubGlobal("location", { origin: "http://site.test" });
+  const session = new Session(
+    { stop: vi.fn() } as unknown as Capture,
+    () => {},
+    "http://signal.test",
+  );
+  session.resume({
+    room: "ABCDEF",
+    token: "a".repeat(48),
+    session: "b".repeat(48),
+    name: "Host",
+  });
+  expect(session.invite).toBe("http://site.test/call#ABCDEF");
+  const socket = FakeSocket.all[0];
+  socket.onopen!();
+  expect(JSON.parse(socket.sent[0])).toMatchObject({
+    type: "auth",
+    session: "b".repeat(48),
+  });
+  socket.onmessage!({
+    data: JSON.stringify({
+      type: "start",
+      epoch: 1,
+      polite: true,
+      name: "Guest",
+      iceServers: [],
+      remaining: 600,
+    }),
+  });
+  for (let n = 0; n < 6; n++) peers[0].fail();
+  expect(session.phase).toBe("call");
+  expect(session.callers[0][1].status).toBe("Can’t connect");
+  session.end();
+});
 it("explains that a room is full", async () => {
   const { session, receive } = await joined();
   receive({ type: "full" });
