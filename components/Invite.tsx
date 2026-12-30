@@ -35,21 +35,21 @@ export function JoinRequest({
   }, [request]);
   if (!request) return null;
   return (
-    <div key={request} className="panel knock" role="alert">
-      <h2 className="font-bold text-lg break-words">{s.other} wants to join</h2>
-      <p className="sub text-sm">Display names are unverified.</p>
-      <div className="flex gap-2 mt-3 justify-center">
-        {[true, false].map((allow) => (
-          <button
-            key={String(allow)}
-            className={allow ? "btn" : "btn alt"}
-            onClick={() => {
-              s.send({ type: "decision", request, allow });
-            }}
-          >
-            {allow ? "Accept call" : "Decline"}
-          </button>
-        ))}
+    <div key={request} className="knock" role="alert">
+      <h2>{s.other} wants to join</h2>
+      <div className="pair">
+        <button
+          className="btn"
+          onClick={() => s.send({ type: "decision", request, allow: true })}
+        >
+          Let in
+        </button>
+        <button
+          className="btn alt"
+          onClick={() => s.send({ type: "decision", request, allow: false })}
+        >
+          Decline
+        </button>
       </div>
     </div>
   );
@@ -63,64 +63,58 @@ export function Invite({ session: s }: { session: Session }) {
       await navigator.clipboard.writeText(text);
       set(done);
     } catch {
-      set("Select the text and copy it manually.");
+      set("Couldn’t copy. Select the text and copy it.");
     }
   };
   return (
-    <div className="max-w-lg mx-auto">
-      <p className="sub mb-3 text-sm">
-        Invite up to {maxPeople - 1} guests. You approve each one.
+    <div className="share">
+      <h2>Invite people</h2>
+      <p className="sub">
+        Up to {maxPeople - 1} people can join. You let each one in.
       </p>
-      {typeof navigator.share === "function" && (
-        <button
-          className="btn w-full mb-3"
-          onClick={async () => {
-            try {
-              await navigator.share({ url: invite });
-              set("");
-            } catch (e) {
-              if (!(e instanceof DOMException && e.name === "AbortError"))
-                set("Sharing unavailable. Use Copy link instead.");
-            }
-          }}
-        >
-          <Share2 size={18} /> Share link
-        </button>
-      )}
-      <div className="flex gap-2">
+      <div className="pair">
         <input
-          className="field min-w-0"
-          aria-label="Invitation link"
+          className="field"
+          aria-label="Call link"
           value={invite}
           readOnly
           onFocus={(e) => e.target.select()}
         />
-        <button
-          className="btn whitespace-nowrap"
-          onClick={() => copy(invite, "Link copied")}
-        >
+        <button className="btn" onClick={() => copy(invite, "Link copied")}>
           {notice === "Link copied" ? <Check size={18} /> : <Copy size={18} />}
           Copy link
         </button>
       </div>
-      <p className="sub text-sm mt-3 mb-1">Or give them this code:</p>
-      <div className="flex gap-2">
-        <input
-          className="field text-center font-bold tracking-[.24em] text-xl min-w-0"
-          aria-label="Room code"
-          readOnly
-          value={code}
-          onFocus={(e) => e.target.select()}
-        />
+      <div className="pair">
         <button
-          className="btn alt whitespace-nowrap"
+          className="code"
+          aria-label={"Copy code " + code}
           onClick={() => copy(code, "Code copied")}
         >
-          {notice === "Code copied" ? <Check size={18} /> : <Copy size={18} />}
-          Copy code
+          Code <strong>{code}</strong>
+          {notice === "Code copied" ? <Check size={16} /> : <Copy size={16} />}
         </button>
+        {typeof navigator.share === "function" && (
+          <button
+            className="btn alt"
+            onClick={async () => {
+              try {
+                await navigator.share({ url: invite });
+                set("");
+              } catch (e) {
+                if (!(e instanceof DOMException && e.name === "AbortError"))
+                  set("Couldn’t open sharing. Copy the link instead.");
+              }
+            }}
+          >
+            <Share2 size={18} /> Share
+          </button>
+        )}
       </div>
-      <p className="mt-2 text-sm" role="status">
+      <p
+        className={notice.startsWith("Couldn") ? "problem" : "sr-only"}
+        role="status"
+      >
         {notice}
       </p>
     </div>

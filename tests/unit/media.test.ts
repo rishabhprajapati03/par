@@ -125,6 +125,70 @@ it("starts with one camera, adds the other, and restores quality after", async (
     vi.unstubAllGlobals();
   }
 });
+it("reopens only the devices that were on before a refresh", async () => {
+  const { media, front, rear, mic, get, stream } = cameraPair();
+  try {
+    get.mockResolvedValue(stream(rear));
+    await media.start(true, { front: false, rear: true, mic: false });
+    expect(front.stop).toHaveBeenCalledOnce();
+    expect(media.tracks).toEqual({ rear, mic });
+    expect(media.tracks.mic!.enabled).toBe(false);
+  } finally {
+    media.stop();
+    vi.unstubAllGlobals();
+  }
+});
+it("reopens a camera that the phone closed in the background", async () => {
+  vi.useFakeTimers();
+  const { media, front, rear, get, stream } = cameraPair();
+  try {
+    await media.start(true);
+    const page = { hidden: true };
+    vi.stubGlobal("document", page);
+    media.tracks.front!.onended!(new Event("ended"));
+    expect(media.tracks.front).toBeUndefined();
+    expect(media.message).toBe("");
+    page.hidden = false;
+    get.mockResolvedValue(stream(front));
+    const back = media.recover();
+    await vi.advanceTimersByTimeAsync(1500);
+    await back;
+    expect(media.tracks.front).toBe(front);
+    expect(rear.stop).not.toHaveBeenCalled();
+  } finally {
+    media.stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+it("shares a screen, and drops one chosen after leaving", async () => {
+  const { media } = cameraPair();
+  const screen = { stop: vi.fn(), contentHint: "", onended: null };
+  const picked = { getVideoTracks: () => [screen] };
+  const pick = vi.fn().mockResolvedValue(picked);
+  Object.assign(navigator.mediaDevices, { getDisplayMedia: pick });
+  try {
+    await media.share();
+    expect(media.tracks.screen).toBe(screen);
+    expect(screen.contentHint).toBe("detail");
+    await media.share();
+    expect(media.tracks.screen).toBeUndefined();
+    pick.mockRejectedValueOnce(new DOMException("No", "NotAllowedError"));
+    await media.share();
+    expect(media.message).toBe("");
+    const late = Promise.withResolvers<typeof picked>();
+    pick.mockReturnValueOnce(late.promise);
+    const sharing = media.share();
+    media.stop();
+    late.resolve(picked);
+    await sharing;
+    expect(screen.stop).toHaveBeenCalledTimes(2);
+    expect(media.tracks.screen).toBeUndefined();
+  } finally {
+    media.stop();
+    vi.unstubAllGlobals();
+  }
+});
 it("does not retry a denied second camera", async () => {
   const { media, get } = cameraPair();
   try {

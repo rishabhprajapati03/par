@@ -58,7 +58,7 @@ export async function decode(code: string, expected: Packet["type"]) {
     data.type !== expected ||
     remaining <= 0 ||
     remaining > exchangeLifetime + 60000 ||
-    sections.join() !== "video,video,audio,application" ||
+    sections.join() !== "video,video,audio,video,application" ||
     !data.sdp.includes("a=fingerprint:") ||
     !data.sdp.includes("a=candidate:")
   )

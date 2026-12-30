@@ -1,7 +1,7 @@
 import { decode, encode, exchangeLifetime, Packet } from "./exchange";
 import { Capture } from "./media";
 import { Peer, protectVoice } from "./peer";
-import { message } from "./protocol";
+import { chat, message } from "./protocol";
 import type { Emoji } from "./protocol";
 import { Session } from "./session";
 
@@ -33,6 +33,7 @@ export class ManualSession extends Session {
   private abort?: AbortController;
   private answer?: Packet;
   private guest = false;
+
   constructor(
     media: Capture,
     change: () => void,
@@ -40,11 +41,14 @@ export class ManualSession extends Session {
   ) {
     super(media, change);
   }
+
   override async enter(name: string, code?: string) {
     if (this.phase !== "preview") return;
     this.phase = "connecting";
     this.guest = !!code;
-    this.status = code ? "Preparing your reply…" : "Preparing your link…";
+    this.status = code
+      ? "Getting your code ready…"
+      : "Getting your link ready…";
     this.change();
     const { signal } = (this.abort = new AbortController());
     try {
@@ -53,7 +57,7 @@ export class ManualSession extends Session {
       this.room = offer?.room ?? crypto.randomUUID();
       this.expires = offer?.expires ?? Date.now() + exchangeLifetime;
       this.expiry = setTimeout(
-        () => this.end("Invitation expired. Create a new room."),
+        () => this.end("This link has expired. Start a new call."),
         this.expires - Date.now(),
       );
       const pc = (this.connection = new RTCPeerConnection({
@@ -66,7 +70,7 @@ export class ManualSession extends Session {
         await pc.setRemoteDescription({ type: "offer", sdp: offer.sdp });
         for (const t of pc.getTransceivers()) t.direction = "sendrecv";
       } else {
-        for (const kind of ["video", "video", "audio"])
+        for (const kind of ["video", "video", "audio", "video"])
           pc.addTransceiver(kind, { direction: "sendrecv" });
       }
       protectVoice(pc);
@@ -77,13 +81,11 @@ export class ManualSession extends Session {
       }));
       channel.onopen = () => this.connected(pc, channel);
       channel.onclose = () => {
-        if (!signal.aborted) this.end("The other participant disconnected.");
+        if (!signal.aborted) this.end("The other person disconnected.");
       };
       channel.onerror = () => {
         if (!signal.aborted)
-          this.end(
-            "The connection was interrupted. Create a new link to retry.",
-          );
+          this.end("You lost your connection. Start a new call.");
       };
       let count = 0,
         until = 0;
@@ -96,16 +98,19 @@ export class ManualSession extends Session {
           if (
             ++count > 120 ||
             typeof e.data !== "string" ||
-            e.data.length > 1024
+            e.data.length > 4096
           )
             throw Error();
-          const m = message.parse(JSON.parse(e.data));
-          if (m.type === "leave") this.end("The other participant left.");
+          const data: unknown = JSON.parse(e.data);
+          const text = chat.safeParse(data);
+          if (text.success) return this.hear(this.other, text.data.text);
+          const m = message.parse(data);
+          if (m.type === "leave") this.end("The other person left.");
           else if (m.type === "activity") this.peer?.signal(m);
           else if (m.type === "reaction") this.show(this.other, m.emoji);
           else throw Error();
         } catch {
-          this.end("Unexpected control message.");
+          this.end("Something went wrong. Start a new call.");
         }
       };
       await pc.setLocalDescription();
@@ -113,7 +118,7 @@ export class ManualSession extends Session {
       if (signal.aborted) return;
       const sdp = pc.localDescription?.sdp;
       if (!sdp?.includes("a=candidate:"))
-        return this.end("No network route found. Try another network.");
+        return this.end("Couldn’t connect. Try another network.");
       const payload = await encode({
         room: this.room,
         expires: this.expires,
@@ -124,18 +129,19 @@ export class ManualSession extends Session {
       if (signal.aborted) return;
       if (offer) this.reply = payload;
       else this.invite = location.origin + "/call#" + payload;
-      this.status = offer ? "Send your reply code" : "Your room is ready";
+      this.status = offer ? "Send your code to the host" : "Share your link";
       this.phase = "waiting";
       this.change();
     } catch {
       if (!signal.aborted)
         this.end(
           code
-            ? "Invalid or expired link. Ask for a fresh link."
-            : "Could not prepare the invitation. Try a current browser over HTTPS.",
+            ? "This link doesn’t work anymore. Ask for a new one."
+            : "Couldn’t start the call. Update your browser and try again.",
         );
     }
   }
+
   async review(code: string) {
     const packet = await decode(code.trim(), "answer");
     if (
@@ -149,16 +155,24 @@ export class ManualSession extends Session {
     this.other = packet.name;
     this.change();
   }
+
   override react(emoji: Emoji) {
     if (this.channel?.readyState === "open")
       this.channel.send(JSON.stringify({ type: "reaction", epoch: 1, emoji }));
     this.show("You", emoji);
   }
+
+  protected override deliver(text: string) {
+    if (this.channel?.readyState === "open")
+      this.channel.send(JSON.stringify({ type: "chat", text }));
+  }
+
   decline() {
     this.answer = undefined;
     this.other = "";
     this.change();
   }
+
   async accept() {
     if (
       this.phase !== "waiting" ||
@@ -167,16 +181,14 @@ export class ManualSession extends Session {
       this.guest
     )
       return;
-    if (Date.now() >= this.expires) return this.end("Invitation expired.");
+    if (Date.now() >= this.expires)
+      return this.end("This link has expired. Start a new call.");
     this.phase = "connecting";
     this.status = "Connecting…";
     this.change();
     clearTimeout(this.expiry);
     this.expiry = setTimeout(
-      () =>
-        this.end(
-          "Could not connect directly. Try a different network and a new link.",
-        ),
+      () => this.end("Couldn’t connect. Try another network and a new link."),
       30000,
     );
     try {
@@ -185,13 +197,14 @@ export class ManualSession extends Session {
         sdp: this.answer.sdp,
       });
     } catch {
-      this.end("Invalid reply. Create a new room.");
+      this.end("That code didn’t work. Start a new call.");
     }
   }
+
   private connected(pc: RTCPeerConnection, channel: RTCDataChannel) {
     if (this.connection !== pc || this.peer) return;
     if (Date.now() >= this.expires || (!this.guest && !this.answer))
-      return this.end("Invitation expired or not approved.");
+      return this.end("This link has expired. Start a new call.");
     clearTimeout(this.expiry);
     this.phase = "call";
     this.answer = undefined;
@@ -213,11 +226,12 @@ export class ManualSession extends Session {
         this.status = state;
         this.change();
       },
-      () => this.end("Connection lost. Share a fresh link to reconnect."),
+      () => this.end("You lost your connection. Start a new call."),
       pc,
     );
     this.change();
   }
+
   override dispose() {
     this.abort?.abort();
     clearTimeout(this.expiry);
