@@ -4,17 +4,10 @@ import { Exchange } from "./Exchange";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
 import { Header } from "@/components/Header";
-import {
-  Inputs,
-  Samples,
-  StartCapture,
-  useCapture,
-} from "@/components/Preview";
+import { Inputs, Lens, Limit, useCapture } from "@/components/Preview";
 import { Call } from "@/components/Call";
 import { Session, parseInvite } from "@/lib/session";
-import { ArrowRight } from "lucide-react";
-
-import { Invite, JoinRequest } from "./Invite";
+import { ArrowRight, Video } from "lucide-react";
 export default function Room({
   signalOrigin,
   stun,
@@ -68,6 +61,14 @@ export default function Room({
       s.dispose();
     };
   }, [s, manual]);
+  // Opening the call page is the request to call, so ask for devices at once.
+  const asked = useRef(false);
+  const ready = mode === "create" || (mode === "join" && !!code);
+  useEffect(() => {
+    if (!ready || asked.current) return;
+    asked.current = true;
+    void media.start(true);
+  }, [ready, media]);
   const live = s.phase === "waiting" || s.phase === "call";
   useEffect(() => {
     if (!live) return;
@@ -78,7 +79,7 @@ export default function Room({
   }, [live]);
   const host = mode === "create";
   const nameField = (
-    <label className="block mx-auto my-4 max-w-sm text-left font-semibold">
+    <label className="block my-4 text-left font-semibold">
       Your display name
       <input
         form="enter-room"
@@ -97,20 +98,24 @@ export default function Room({
       />
     </label>
   );
-  if (s.phase === "call" && peer)
+  // The host waits on the call screen, so guests join it without a page change.
+  if (
+    (s.phase === "call" && peer) ||
+    (s.phase === "waiting" && host && !manual)
+  )
     return <Call session={s} media={media} peer={peer} />;
   return (
     <>
       <Header back />
-      <main className="shell text-center max-w-[920px] pt-6 pb-16">
+      <main className="shell text-center pt-2 pb-12">
         {!mode ? null : s.phase === "done" ? (
-          <>
+          <div className="pt-10">
             <h1>Call ended</h1>
             <p className="sub my-6">{s.reason}</p>
             <Link href="/" className="btn">
               Back home
             </Link>
-          </>
+          </div>
         ) : mode === "join" && !code ? (
           <form
             className="panel"
@@ -126,12 +131,12 @@ export default function Room({
               setError("");
             }}
           >
-            <h1>Join a room</h1>
+            <h1>Join a call</h1>
             {nameField}
             <p className="sub my-4">
               {manual
                 ? "Paste the private link from your host."
-                : "Enter your six-character code or paste a room link."}
+                : "Enter your six-character code or paste a call link."}
             </p>
             <input
               className="field"
@@ -139,7 +144,7 @@ export default function Room({
               name="url"
               aria-label="Invitation link"
               placeholder={
-                manual ? "Invitation link" : "Room code or invitation link"
+                manual ? "Invitation link" : "Call code or invitation link"
               }
               autoComplete="off"
             />
@@ -151,59 +156,31 @@ export default function Room({
             </button>
           </form>
         ) : (
-          <>
-            <h1>
-              {s.phase === "preview"
-                ? host
-                  ? "Create a room"
-                  : "Join a room"
-                : s.status ||
-                  (s.phase === "connecting"
-                    ? "Connecting…"
-                    : host
-                      ? "Your room is ready"
+          <div className="lobby">
+            <Limit media={media} />
+            <div className="min-w-0">
+              <Lens media={media} />
+              {(mic || front || rear) && (
+                <div className="controls">
+                  <Inputs media={media} />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <h1>
+                {s.phase === "preview"
+                  ? host
+                    ? "Ready to call?"
+                    : "Ready to join?"
+                  : s.status ||
+                    (s.phase === "connecting"
+                      ? "Connecting…"
                       : "Waiting for host approval")}
-            </h1>
-            {s.phase === "waiting" &&
-              (s instanceof ManualSession ? (
+              </h1>
+              {s.phase === "waiting" && s instanceof ManualSession && (
                 <Exchange session={s} />
-              ) : (
-                host && (
-                  <>
-                    <JoinRequest session={s} />
-                    <Invite session={s} />
-                  </>
-                )
-              ))}
-            {s.phase === "preview" ? (
-              <>
-                {nameField}
-                {!manual && !host && (
-                  <p className="sub">
-                    Room <strong>{code}</strong>
-                  </p>
-                )}
-                <p className="sub my-3">
-                  Only you can see your preview.{" "}
-                  {manual &&
-                    (host
-                      ? "Create a link, then paste your guest’s reply code."
-                      : "You’ll send a reply code to your host.")}
-                </p>
-                {!(mic || front || rear) && <StartCapture media={media} />}
-                <p role="status" className="sub my-3">
-                  {media.message}
-                </p>
-                {(mic || front || rear) && <Inputs media={media} />}
-                {media.busy && (
-                  <button
-                    className="btn alt"
-                    type="button"
-                    onClick={() => media.stop()}
-                  >
-                    Cancel device setup
-                  </button>
-                )}
+              )}
+              {s.phase === "preview" ? (
                 <form
                   id="enter-room"
                   onSubmit={(e) => {
@@ -213,57 +190,43 @@ export default function Room({
                       return setError(
                         "Enter your name using letters, numbers, spaces or simple punctuation.",
                       );
-                    if (media.busy) return;
+                    // Cameras that are still starting join the call when ready.
                     void s.enter(display, code);
                   }}
                 >
-                  <p role="alert" className="text-red-700 my-3">
+                  {nameField}
+                  <p role="alert" className="text-red-700">
                     {error}
                   </p>
-                  {!(mic || front || rear) && (
-                    <p className="sub text-sm mb-2">
-                      Or continue with your camera and microphone off.
-                    </p>
-                  )}
-                  <button
-                    className={mic || front || rear ? "btn" : "btn alt"}
-                    disabled={media.busy}
-                  >
+                  <button className="btn w-full">
+                    <Video size={20} />
                     {host
-                      ? "Create private room"
+                      ? "Start call"
                       : manual
                         ? "Create reply code"
-                        : "Request to join"}{" "}
-                    <ArrowRight size={19} />
+                        : "Request to join"}
                   </button>
+                  <p className="sub text-sm mt-3">
+                    {manual
+                      ? host
+                        ? "You’ll get a link, then paste your guest’s reply code."
+                        : "You’ll send a reply code to your host."
+                      : host
+                        ? "You’ll get a link to share. You choose who joins."
+                        : "Your host will let you in."}{" "}
+                    Until then, only you can see your video.
+                  </p>
                 </form>
-                {(front || rear) && (
-                  <div className="mt-6">
-                    <Samples media={media} />
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                {(mic || front || rear) && (
-                  <>
-                    <p className="sub my-4">Your preview is still private.</p>
-                    <Samples media={media} />
-                    <p role="status" className="sub my-3">
-                      {media.message}
-                    </p>
-                    <Inputs media={media} />
-                  </>
-                )}
+              ) : (
                 <button
                   className="font-bold text-red-700 mt-4"
                   onClick={() => s.end()}
                 >
                   {host ? "Close room" : "Cancel request"}
                 </button>
-              </>
-            )}
-          </>
+              )}
+            </div>
+          </div>
         )}
       </main>
     </>

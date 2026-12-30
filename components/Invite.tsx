@@ -68,9 +68,8 @@ export function Invite({ session: s }: { session: Session }) {
   };
   return (
     <div className="max-w-lg mx-auto">
-      <p className="sub my-3">
-        Share this link with up to {maxPeople - 1} guests. You approve each
-        guest before you share media.
+      <p className="sub mb-3 text-sm">
+        Invite up to {maxPeople - 1} guests. You approve each one.
       </p>
       {typeof navigator.share === "function" && (
         <button
@@ -104,7 +103,7 @@ export function Invite({ session: s }: { session: Session }) {
           Copy link
         </button>
       </div>
-      <p className="sub text-sm mt-4 mb-2">Or give them this room code:</p>
+      <p className="sub text-sm mt-3 mb-1">Or give them this code:</p>
       <div className="flex gap-2">
         <input
           className="field text-center font-bold tracking-[.24em] text-xl min-w-0"

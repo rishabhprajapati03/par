@@ -56,15 +56,15 @@ export default function Home() {
             </h1>
             <p className="sub">
               {group
-                ? `Invite up to ${maxPeople - 1} guests with a short link. Share both camera views in one private call.`
+                ? `Invite up to ${maxPeople - 1} guests with a short link. Everyone can share both cameras at the same time.`
                 : "Share your face and what you see with both cameras live in one private call."}
             </p>
             <div className="flex gap-3 mt-8 actions">
               <a href="/call#create" className="btn">
-                <Video size={21} /> Create room
+                <Video size={21} /> Start call
               </a>
               <a href="/call#join" className="btn alt">
-                <Link2 size={21} /> Join room
+                <Link2 size={21} /> Join call
               </a>
             </div>
             <div className="flex gap-2 items-center mt-5 text-sm text-[#9aabb5] font-medium">

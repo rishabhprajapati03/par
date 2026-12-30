@@ -572,10 +572,11 @@ a.btn:not(.alt):hover {
   cursor: pointer;
 }
 /* The frame counter belongs to the camera test, not to a call. */
-.call .tile > span.chip {
+.call .tile > span.chip:not(.label),
+.lens .tile > span.chip:not(.label) {
   display: none;
 }
-.call .label {
+.label {
   position: absolute;
   left: 8px;
   bottom: 8px;
@@ -746,6 +747,87 @@ a.btn:not(.alt):hover {
   inset: 0;
   z-index: 20;
 }
+.lobby {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr;
+  align-items: center;
+  gap: clamp(24px, 4vw, 56px);
+}
+.lens,
+.lens.feeds {
+  height: clamp(200px, 60dvh, 560px);
+}
+.lobby .controls {
+  width: fit-content;
+  margin-inline: auto;
+}
+.lobby h1 {
+  font-size: clamp(26px, 3vw, 40px);
+}
+.lobby .tiles-2 {
+  --cols: 2;
+  --rows: 1;
+}
+@media (max-width: 700px) {
+  .lobby {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .lens,
+  .lens.feeds {
+    height: clamp(170px, 31dvh, 420px);
+  }
+}
+.limit {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(94%, 420px);
+  margin: 0 auto;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #2a3942;
+  box-shadow: 0 8px 40px #000a;
+  text-align: left;
+  font-size: 14px;
+  animation: rise 0.18s ease-out;
+}
+.limit > div {
+  flex: 1;
+}
+/* While the host waits alone, the link sits over their own video. */
+.invitation.alone {
+  top: auto;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 190px);
+  padding: 16px 20px;
+  box-shadow: 0 8px 40px #000a;
+  background: #1f2c34f2;
+  text-align: center;
+}
+.invitation.alone > button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+}
+.invitation.alone .field,
+.invitation.alone .btn {
+  padding: 9px 14px;
+}
+.invitation.alone .sub {
+  padding-inline: 22px;
+}
+.invitation.alone .field.text-center {
+  padding-inline: 4px;
+  letter-spacing: 0.12em;
+}
 .sheet {
   position: fixed;
   left: 0;
@@ -841,6 +923,7 @@ a.btn:not(.alt):hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet,
+  .limit,
   .reactions p {
     animation: none;
   }

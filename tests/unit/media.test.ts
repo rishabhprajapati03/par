@@ -84,7 +84,8 @@ it.each([480, 360, 0])(
         targets,
       );
       expect(front.applyConstraints.mock.calls.map(([c]) => c)).toMatchObject(
-        targets.slice(1),
+        // Failing to add a camera returns the first one to full quality.
+        limit ? targets.slice(1) : [...targets.slice(1), targets[0]],
       );
       expect(media.tracks.front).toBe(front);
       expect(media.tracks.mic).toBe(mic);
@@ -97,6 +98,33 @@ it.each([480, 360, 0])(
     }
   },
 );
+it("starts with one camera, adds the other, and restores quality after", async () => {
+  const { media, front, rear, get, stream } = cameraPair();
+  try {
+    await media.start(true);
+    expect(get).toHaveBeenCalledOnce();
+    expect(media.limited).toBe(false);
+    get
+      .mockRejectedValueOnce(new DOMException("Busy", "NotReadableError"))
+      .mockResolvedValue(stream(rear));
+    await media.toggle("rear");
+    expect(media.tracks).toMatchObject({ front, rear });
+    expect(media.limited).toBe(false);
+    await media.toggle("rear");
+    expect(front.applyConstraints).toHaveBeenLastCalledWith(
+      expect.objectContaining({ height: { ideal: 720 } }),
+    );
+    get.mockRejectedValue(new DOMException("Busy", "NotReadableError"));
+    await media.toggle("rear");
+    expect(media.tracks.front).toBe(front);
+    expect(media.limited).toBe(true);
+    media.dismiss();
+    expect(media.limited).toBe(false);
+  } finally {
+    media.stop();
+    vi.unstubAllGlobals();
+  }
+});
 it("does not retry a denied second camera", async () => {
   const { media, get } = cameraPair();
   try {

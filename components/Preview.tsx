@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import { VideoOff, SwitchCamera, Mic, MicOff, Video } from "lucide-react";
+import { VideoOff, SwitchCamera, Mic, MicOff, Video, X } from "lucide-react";
 import { Capture, Side, sides, opposite } from "@/lib/media";
 export function useCapture() {
   const [, render] = useState(0);
@@ -120,13 +120,83 @@ export function Samples({ media }: { media: Capture }) {
     </div>
   );
 }
-export function StartCapture({
-  media,
-  test = false,
-}: {
-  media: Capture;
-  test?: boolean;
-}) {
+// What the user will send, shown before a call or while waiting.
+export function Lens({ media }: { media: Capture }) {
+  const active = sides.filter((s) => media.tracks[s]);
+  if (!active.length)
+    return (
+      <div className="tile lens">
+        <div className="text-center p-5">
+          <VideoOff size={34} className="mx-auto opacity-60" />
+          <p className="my-3" role="status">
+            {media.busy
+              ? "Allow your camera and microphone when your browser asks."
+              : media.message || "Your cameras are off."}
+          </p>
+          {!media.busy && !media.tracks.mic && (
+            <button
+              type="button"
+              className="btn alt"
+              onClick={() => media.start(true)}
+            >
+              Turn on camera and mic
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <div className={"lens feeds tiles-" + active.length}>
+        {active.map((s) => (
+          <div className="tile" key={s}>
+            <Feed
+              key={media.tracks[s]!.id}
+              track={media.tracks[s]!}
+              mirror={s === "front"}
+            />
+            <span className="chip label capitalize">{s}</span>
+          </div>
+        ))}
+      </div>
+      <p role="status" className="sub text-sm mt-2">
+        {!media.limited && media.message}
+      </p>
+    </>
+  );
+}
+// Explains why only one camera is on, then leaves by itself.
+export function Limit({ media }: { media: Capture }) {
+  const { limited } = media;
+  useEffect(() => {
+    if (!limited) return;
+    const timer = setTimeout(() => media.dismiss(), 8000);
+    return () => clearTimeout(timer);
+  }, [limited, media]);
+  if (!limited) return null;
+  const side = sides.find((s) => media.tracks[s]);
+  return (
+    <div className="limit" role="alert">
+      <VideoOff size={22} className="shrink-0" />
+      <div>
+        <strong>This device can’t use both cameras right now</strong>
+        <p>
+          {side && `Your ${side} camera is still on. `}
+          {side && media.devices.length > 1 && "Tap Switch to change it."}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="round shrink-0"
+        aria-label="Close message"
+        onClick={() => media.dismiss()}
+      >
+        <X size={18} />
+      </button>
+    </div>
+  );
+}
+export function StartCapture({ media }: { media: Capture }) {
   const [single, setSingle] = useState(false);
   return (
     <div className="flex flex-col items-center gap-4">
@@ -146,11 +216,7 @@ export function StartCapture({
         onClick={() => media.start(single)}
       >
         <Video />
-        {test
-          ? "Start camera test"
-          : single
-            ? "Enable camera and mic"
-            : "Enable cameras and mic"}
+        Start camera test
       </button>
     </div>
   );
@@ -168,20 +234,18 @@ export function Inputs({ media }: { media: Capture }) {
         {mic?.enabled ? <Mic /> : <MicOff />}
         {!mic ? "Reconnect mic" : mic.enabled ? "Mute" : "Unmute"}
       </button>
-      {sides
-        .filter((s) => !media.single || !media.tracks[opposite(s)])
-        .map((s) => (
-          <button
-            key={s}
-            data-off={!media.tracks[s] || undefined}
-            disabled={media.busy}
-            className="btn alt"
-            onClick={() => media.toggle(s)}
-          >
-            {media.tracks[s] ? <Video /> : <VideoOff />}
-            {s === "front" ? "Front" : "Rear"} {media.tracks[s] ? "on" : "off"}
-          </button>
-        ))}
+      {sides.map((s) => (
+        <button
+          key={s}
+          data-off={!media.tracks[s] || undefined}
+          disabled={media.busy}
+          className="btn alt"
+          onClick={() => media.toggle(s)}
+        >
+          {media.tracks[s] ? <Video /> : <VideoOff />}
+          {s === "front" ? "Front" : "Rear"} {media.tracks[s] ? "on" : "off"}
+        </button>
+      ))}
       {!!front !== !!rear && media.devices.length > 1 && (
         <button
           className="btn alt"

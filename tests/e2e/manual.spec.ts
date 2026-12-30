@@ -1,5 +1,5 @@
 import { expect, test, Page } from "@playwright/test";
-import { simulate, stopped } from "./media";
+import { deny, simulate, stopped } from "./media";
 
 async function preview(tab: Page, url: string, name: string, single = false) {
   await simulate(tab, single);
@@ -14,11 +14,12 @@ async function preview(tab: Page, url: string, name: string, single = false) {
     Object.assign(window, { pcs });
   });
   await tab.goto(url);
+  // Calls start with one camera, and people add the other.
+  if (!single) await tab.getByText("Rear off").click();
   await tab.getByPlaceholder("Your display name").fill(name);
-  await tab.getByText("Enable cameras and mic").click();
   await expect(tab.getByPlaceholder("Your display name")).toHaveValue(name);
   await tab
-    .getByText(name === "Host" ? "Create private room" : "Create reply code")
+    .getByText(name === "Host" ? "Start call" : "Create reply code")
     .click();
 }
 async function sending(tab: Page) {
@@ -166,6 +167,7 @@ test("phone can share a manual invite and join without granting media access", a
   const guest = await browser.newPage({
     viewport: { width: 360, height: 640 },
   });
+  await deny(guest);
   await guest.goto(await page.getByLabel("Invitation link").inputValue());
   const field = guest.getByPlaceholder("Your display name");
   await expect(field).toBeInViewport();

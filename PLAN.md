@@ -17,6 +17,7 @@ Veylo becomes a group video call for up to ten people. Guests join from a short 
 | 8     | Calls that connect on any network        | T1                 | Not started            |
 | 9     | Ready for the public                     | P1, P2             | Not started            |
 | 10    | WhatsApp-style screens and call extras   | U1 to U6           | Done                   |
+| 11    | Better quality and a simpler start       | Q1 to Q4, S1 to S4 | Built, live check left |
 
 ## How we work
 
@@ -233,6 +234,34 @@ Requested on 2026-12-30 and built before phases 8 and 9. It follows WhatsApp's l
 **Done when:** every item works in the browser tests and the screens look right on phone and desktop.
 
 **Result on 2026-12-30:** all automated checks passed with simulated cameras. Touch dragging and the speaker highlight still need a check on real phones.
+
+### Phase 11. Better quality and a simpler start
+
+Requested on 2026-12-30 and built before phase 8. Quality is the main focus.
+
+- [x] Q1: reach full video quality soon after connecting: `lib/quality.ts`
+- [x] Q2: stop shrinking video from phones held upright: `lib/quality.ts`
+- [x] Q3: clearer voice, sent ahead of video when the network is weak: `lib/quality.ts`
+- [x] Q4: send spare copies of voice data, so short network losses are not heard: `lib/peer.ts`
+- [x] S1: open one camera and the microphone as soon as the call page opens, with no camera choices first: `components/Room.tsx`
+- [x] S2: **Start call** takes the host straight to the call screen, with the link to share: `components/Call.tsx`
+- [x] S3: rename **Create room** and **Join room** to **Start call** and **Join call**: `app/page.tsx`
+- [x] S4: add the second camera at any time. If the device cannot run both, keep one on and show a message that closes after eight seconds: `lib/media.ts`, `components/Preview.tsx`
+- [x] Add tests, and compare quality before and after
+
+**Done when:** a measured call sends 720p from both cameras within a few seconds, and starting a call takes a name and one button.
+
+- [ ] After deployment, compare voice and video on real phones, including on mobile data
+
+**Result on 2026-12-30:** all automated checks passed. Measured on one computer with simulated 720p cameras and plenty of bandwidth:
+
+| Two-person call                  | Before                               | After                                   |
+| -------------------------------- | ------------------------------------ | --------------------------------------- |
+| Upright phone video, each camera | 152 × 270, later 405 × 720           | 720 × 1280 at about 30 fps in 2 seconds |
+| Sideways video, each camera      | 480 × 270 for 15 seconds, 720p by 45 | 720p within 4 seconds                   |
+| Voice data                       | About 25 kbps                        | About 100 kbps with spare copies        |
+
+Weak networks and phone heat were not tested. When two full HD senders shared this computer, its processor was overloaded and the frame rate dropped.
 
 ## Rules to keep
 

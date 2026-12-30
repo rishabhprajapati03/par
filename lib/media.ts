@@ -6,6 +6,11 @@ export const modes = ["Auto", "360", "480", "720", "1080"] as const;
 export type Quality = (typeof modes)[number];
 const facing = { front: "user", rear: "environment" };
 const heights = [720, 480, 360];
+const voice = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
 const fps = (height: number) => (height <= 360 ? 15 : height <= 480 ? 24 : 30);
 const retryable = (error: unknown) =>
   !(
@@ -23,6 +28,8 @@ const constraints = (height: number) => ({
   frameRate: { ideal: fps(height), max: fps(height) },
 });
 export const opposite = (s: Side) => (s === "front" ? "rear" : "front");
+const oneCamera =
+  "Single camera mode is active. Use Switch to change views when available.";
 export class Capture {
   tracks: Tracks = {};
   devices: MediaDeviceInfo[] = [];
@@ -41,8 +48,26 @@ export class Capture {
   private muteTimer?: ReturnType<typeof setTimeout>;
   private fallback() {
     this.single = true;
-    this.message =
-      "Single camera mode is active. Use Switch to change views when available.";
+    this.message = oneCamera;
+    this.restore();
+  }
+  // Two cameras may have needed a lower size. One alone can use full quality.
+  private restore() {
+    if (this.autoHeight === 720) return;
+    this.autoHeight = 720;
+    if (this.quality !== "Auto") return;
+    for (const s of sides)
+      void this.tracks[s]?.applyConstraints(constraints(720)).catch(() => {
+        // The camera keeps working at its current size.
+      });
+  }
+  // The device could not keep both cameras on, and the user has not seen it.
+  get limited() {
+    return this.message.includes(oneCamera);
+  }
+  dismiss() {
+    this.message = "";
+    this.change();
   }
   private checkCameras() {
     clearTimeout(this.muteTimer);
@@ -170,11 +195,7 @@ export class Capture {
     try {
       return await this.get(
         {
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
+          audio: voice,
           video: {
             ...constraints(this.height),
             facingMode: { ideal: "user" },
@@ -259,7 +280,6 @@ export class Capture {
   async start(single = false) {
     if (this.busy) return;
     this.stop();
-    this.single = single;
     const g = this.generation;
     this.busy = true;
     this.change();
@@ -323,12 +343,14 @@ export class Capture {
         else
           this.attach(
             slot,
-            (await this.get({ audio: true }, g)).getAudioTracks()[0],
+            (await this.get({ audio: voice }, g)).getAudioTracks()[0],
           );
-      } else if (track && !swap) this.release(slot);
-      else {
+      } else if (track && !swap) {
+        this.release(slot);
+        this.restore();
+      } else {
         const previous = opposite(slot);
-        const switching = !!this.tracks[previous] && (swap || this.single);
+        const switching = !!this.tracks[previous] && swap;
         if (!switching && this.tracks[previous])
           return await this.dual(previous, g);
         if (switching) this.release(previous);

@@ -41,7 +41,7 @@ export default function Test() {
             Stop test
           </button>
         ) : (
-          <StartCapture media={media} test />
+          <StartCapture media={media} />
         )}
         <p className="sub mt-6 text-sm">
           If a preview freezes, stop the test and select “Start with one

@@ -1,6 +1,6 @@
 import { expect, test, Page } from "@playwright/test";
 import { maxPeople } from "../../lib/protocol";
-import { simulate, stopped } from "./media";
+import { deny, simulate, stopped } from "./media";
 async function prepare(page: Page, name: string, url: string, single = false) {
   await simulate(page, single);
   await page.addInitScript(() => {
@@ -23,10 +23,11 @@ async function prepare(page: Page, name: string, url: string, single = false) {
   });
   page.on("pageerror", (e) => console.error(e.message));
   await page.goto(url);
-  await page.getByText("Enable cameras and mic").click();
+  // Calls start with one camera, and people add the other.
+  if (!single) await page.getByText("Rear off").click();
   await page.getByPlaceholder("Your display name").fill(name);
   await page
-    .getByText(name === "Host" ? "Create private room" : "Request to join")
+    .getByText(name === "Host" ? "Start call" : "Request to join")
     .click();
 }
 async function endForEveryone(host: Page) {
@@ -125,6 +126,122 @@ test("approval, dual media negotiation, controls, interruption and teardown", as
   expect(await stopped(page)).toBe(true);
   await guest.close();
 });
+test("starting a call needs only a name, then waits on the call screen", async ({
+  page,
+  browser,
+}) => {
+  await simulate(page);
+  await page.goto("/");
+  await page.getByText("Start call").click();
+  // One camera opens by itself, with nothing to choose first.
+  await expect(page.getByText("Rear off")).toBeEnabled();
+  await expect(page.locator(".lens video")).toHaveCount(1);
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 640],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    if (process.env.SCREENSHOTS)
+      await page.screenshot({
+        path: process.env.SCREENSHOTS + "/lobby" + width + ".png",
+      });
+  }
+  await page.getByPlaceholder("Your display name").fill("Host");
+  await page.getByText("Start call").click();
+  await expect(page.getByText("Waiting for others to join")).toBeVisible();
+  await expect(page.locator(".call video")).toHaveCount(1);
+  await page.getByText("Rear off").click();
+  await expect(page.locator(".call video")).toHaveCount(2);
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 640],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByLabel("Room code")).toBeInViewport();
+    await expect(page.getByText("End call")).toBeInViewport();
+    expect(await fits(page)).toBe(true);
+    if (process.env.SCREENSHOTS)
+      await page.screenshot({
+        path: process.env.SCREENSHOTS + "/waiting" + width + ".png",
+      });
+  }
+  const link = await page.getByLabel("Invitation link").inputValue();
+  await page.getByLabel("Close invitation").click();
+  await expect(page.locator(".invitation")).toHaveCount(0);
+
+  const guest = await browser.newPage();
+  await prepare(guest, "Guest", link);
+  await page.getByText("Accept call").click();
+  await expect(guest.getByText("Connected", { exact: true })).toBeVisible();
+  // Voice asks for more data, comes first, and repeats itself against loss.
+  await expect
+    .poll(() =>
+      guest.evaluate(() => {
+        const [front, , mic] = window.pcs[0].getSenders();
+        const [voice] = mic.getParameters().encodings;
+        return [
+          voice.maxBitrate,
+          voice.priority,
+          front.getParameters().encodings[0].maxBitrate,
+        ];
+      }),
+    )
+    .toEqual([64000, "high", 3000000]);
+  for (const side of ["localDescription", "remoteDescription"] as const) {
+    const sdp = await guest.evaluate((s) => window.pcs[0][s]!.sdp, side);
+    const first = sdp.match(/m=audio \d+ \S+ (\d+)/)![1];
+    expect(sdp).toContain(`a=rtpmap:${first} red/`);
+  }
+  await guest.close();
+  // Alone, there is nobody to confirm with.
+  await expect(page.getByText("Waiting for others to join")).toBeVisible();
+  await page.getByText("End call").click();
+  await expect(page.getByText("Call ended")).toBeVisible();
+  expect(await stopped(page)).toBe(true);
+});
+test("explains when a phone cannot add its second camera during a call", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepare(page, "Host", "/call#create", true);
+  const guest = await browser.newPage();
+  await prepare(
+    guest,
+    "Guest",
+    await page.getByLabel("Invitation link").inputValue(),
+    true,
+  );
+  await page.getByText("Accept call").click();
+  await expect(guest.locator("video")).toHaveCount(2);
+  const popup = page.locator(".limit");
+  await page.getByText("Rear off").click();
+  await expect(popup).toContainText("Your front camera is still on");
+  const shown = Date.now();
+  if (process.env.SCREENSHOTS)
+    await page.screenshot({ path: process.env.SCREENSHOTS + "/limit.png" });
+  await expect(guest.locator("video")).toHaveCount(2);
+  await expect(popup).toHaveCount(0);
+  const waited = Date.now() - shown;
+  expect(waited).toBeGreaterThan(6500);
+  expect(waited).toBeLessThan(10000);
+  // The button stays, so they can try again and close the message early.
+  await page.getByText("Rear off").click();
+  await page.getByLabel("Close message").click();
+  await expect(popup).toHaveCount(0);
+  await page.getByRole("button", { name: "Switch", exact: true }).click();
+  await expect(
+    guest.locator(".tile").filter({ hasText: "Host · rear" }).locator("video"),
+  ).toHaveCount(1);
+  await endForEveryone(page);
+  await guest.close();
+});
 test("home and invitation form fit narrow and wide screens", async ({
   page,
 }) => {
@@ -145,7 +262,7 @@ test("home and invitation form fit narrow and wide screens", async ({
         fullPage: true,
       });
   }
-  await page.getByText("Join room").click();
+  await page.getByText("Join call").click();
   await page
     .getByLabel("Invitation link")
     .fill("https://invalid.example/call#bad");
@@ -243,7 +360,7 @@ test("four callers join by code and link, mute, hide self and leave independentl
   await expect(first.getByPlaceholder("Your display name")).toHaveValue(
     "First",
   );
-  await first.getByText("Enable cameras and mic").click();
+  await first.getByText("Rear off").click();
   await first.getByText("Request to join").click();
   await page.getByText("Accept call").click();
   const second = await browser.newPage(),
@@ -300,18 +417,13 @@ test("a mobile guest can enter a name before permissions and join after denial",
   const guest = await browser.newPage({
     viewport: { width: 360, height: 640 },
   });
-  await guest.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      throw new DOMException("Denied", "NotAllowedError");
-    };
-  });
+  await deny(guest);
   await guest.goto(link);
   const field = guest.getByPlaceholder("Your display name");
   await expect(field).toBeInViewport();
   // A link already carries the room, so the guest is never asked for a code.
   await expect(guest.getByLabel("Invitation link")).toHaveCount(0);
   await field.fill("Guest");
-  await guest.getByText("Enable cameras and mic").click();
   await expect(guest.getByText(/Could not start capture/)).toBeVisible();
   await expect(field).toHaveValue("Guest");
   await guest.getByText("Request to join").click();
@@ -465,6 +577,7 @@ test("a full room connects everyone and refuses one more person", async ({
     guests.push(guest);
     if (n === 1) await prepare(guest, "Guest 1", link);
     else {
+      await deny(guest);
       await guest.goto(link);
       await guest.getByPlaceholder("Your display name").fill("Guest " + n);
       await guest.getByText("Request to join").click();
@@ -538,7 +651,7 @@ test("shares the link, chimes, stays awake, warns before closing and confirms le
   const link = await page.getByLabel("Invitation link").inputValue();
   await page.getByText("Share link").click();
   await expect.poll(async () => (await log()).shared).toBe(link);
-  expect(await log()).toMatchObject({ chimes: 0, locks: 0 });
+  expect(await log()).toMatchObject({ chimes: 0 });
   const guest = await browser.newPage();
   await prepare(guest, "Guest", link);
   await expect(page.getByText("Guest wants to join")).toBeVisible();
@@ -584,9 +697,9 @@ test("wakes the server on every page and waits while it starts", async ({
     ++attempts < 3 ? route.abort() : route.continue(),
   );
   await page.goto("/");
-  await page.getByText("Create room").click();
+  await page.getByText("Start call").click();
   await page.getByPlaceholder("Your display name").fill("Host");
-  await page.getByText("Create private room").click();
+  await page.getByText("Start call").click();
   await expect(page.getByText(/Starting the server/)).toBeVisible();
   await expect(page.getByText("Your room is ready")).toBeVisible();
   await expect(page.getByText(/Starting the server/)).toHaveCount(0);

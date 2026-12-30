@@ -1,6 +1,6 @@
 import { decode, encode, exchangeLifetime, Packet } from "./exchange";
 import { Capture } from "./media";
-import { Peer } from "./peer";
+import { Peer, protectVoice } from "./peer";
 import { message } from "./protocol";
 import type { Emoji } from "./protocol";
 import { Session } from "./session";
@@ -69,6 +69,7 @@ export class ManualSession extends Session {
         for (const kind of ["video", "video", "audio"])
           pc.addTransceiver(kind, { direction: "sendrecv" });
       }
+      protectVoice(pc);
       if (signal.aborted) return;
       const channel = (this.channel = pc.createDataChannel("controls", {
         negotiated: true,

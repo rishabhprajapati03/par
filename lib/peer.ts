@@ -2,6 +2,23 @@ import { Capture, Slot, Tracks } from "./media";
 import { Signal } from "./protocol";
 import { Monitor } from "./quality";
 const slots: Slot[] = ["front", "rear", "mic"];
+// Prefer the format that repeats recent voice data, so a lost packet is not
+// heard. Both sides must ask for it. Others keep their default order.
+export function protectVoice(pc: RTCPeerConnection) {
+  const codecs = RTCRtpReceiver.getCapabilities?.("audio")?.codecs ?? [];
+  const spare = codecs.filter((c) => c.mimeType.toLowerCase() === "audio/red");
+  if (!spare.length) return;
+  for (const t of pc.getTransceivers())
+    if (t.receiver.track.kind === "audio")
+      try {
+        t.setCodecPreferences([
+          ...spare,
+          ...codecs.filter((c) => !spare.includes(c)),
+        ]);
+      } catch {
+        // The call still works with the browser's own order.
+      }
+}
 export class Peer {
   pc: RTCPeerConnection;
   monitor = new Monitor();
@@ -80,6 +97,7 @@ export class Peer {
           media.tracks[slot] ?? (slot === "mic" ? "audio" : "video"),
           { direction: "sendrecv" },
         );
+      protectVoice(pc);
       this.sync();
     }
     this.connection();
@@ -174,7 +192,6 @@ export class Peer {
       });
   }
   sync() {
-    this.monitor.reset();
     this.enqueue(() => this.replace());
   }
   signal(m: Signal) {
@@ -208,6 +225,7 @@ export class Peer {
       for (const c of this.pending.splice(0)) await pc.addIceCandidate(c);
       if (offer) {
         await this.replace();
+        protectVoice(pc);
         await this.describe();
       }
       this.publish();

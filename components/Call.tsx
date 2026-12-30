@@ -23,7 +23,7 @@ import { Peer } from "@/lib/peer";
 import { Session } from "@/lib/session";
 import { emojis } from "@/lib/protocol";
 import { Metrics } from "@/lib/quality";
-import { Feed, Inputs } from "./Preview";
+import { Feed, Inputs, Limit } from "./Preview";
 
 import { Invite, JoinRequest } from "./Invite";
 function Sound({ track, muted }: { track: MediaStreamTrack; muted: boolean }) {
@@ -397,12 +397,12 @@ export function Call({
 }: {
   session: Session;
   media: Capture;
-  peer: Peer;
+  peer?: Peer;
 }) {
   const [selected, set] = useState<string>();
   const [hidden, hide] = useState(false);
   const [muted, mute] = useState(false);
-  const [invite, show] = useState(false);
+  const [invite, show] = useState<boolean>();
   const [ending, confirm] = useState(false);
   const [sheet, open] = useState<"more" | "people">();
   const speaking = useSpeaking(s);
@@ -414,6 +414,9 @@ export function Call({
   }, []);
   useAwake();
   const callers = s.callers;
+  const alone = !callers.length;
+  // The link shows by itself until someone joins, unless the host closes it.
+  const inviting = !!s.invite && (invite ?? alone);
   const connections = Math.max(
     1,
     callers.filter(([, p]) => p.status === "Connected").length,
@@ -521,17 +524,19 @@ export function Call({
           <strong className="truncate">
             {callers.length > 1
               ? callers.length + 1 + " people"
-              : callers[0]?.[1].name}
+              : (callers[0]?.[1].name ?? "Your room is ready")}
           </strong>
           <div className="flex items-center justify-center gap-2">
             {s.status === "Connected" && <i className="dot" />}
-            <span>{s.status}</span>
-            <Info
-              peer={peer}
-              media={media}
-              start={s.started}
-              connections={connections}
-            />
+            <span>{s.status || (alone && "Waiting for others to join")}</span>
+            {peer && (
+              <Info
+                peer={peer}
+                media={media}
+                start={s.started}
+                connections={connections}
+              />
+            )}
           </div>
         </div>
         <div className="flex gap-2">
@@ -547,8 +552,8 @@ export function Call({
             <button
               className="round"
               aria-label="Invite"
-              aria-expanded={invite}
-              onClick={() => show(!invite)}
+              aria-expanded={inviting}
+              onClick={() => show(!inviting)}
             >
               <UserPlus size={20} />
             </button>
@@ -572,8 +577,8 @@ export function Call({
         </div>
       </div>
       <JoinRequest session={s} silent={muted} />
-      {s.invite && invite && (
-        <aside className="invitation panel">
+      {inviting && (
+        <aside className={"invitation panel" + (alone ? " alone" : "")}>
           <button
             className="round ml-auto"
             aria-label="Close invitation"
@@ -612,7 +617,8 @@ export function Call({
         ([id, p]) =>
           p.remote.mic && <Sound key={id} track={p.remote.mic} muted={muted} />,
       )}
-      {media.message && (
+      <Limit media={media} />
+      {media.message && !media.limited && (
         <p className="text-center text-sm mt-1">{media.message}</p>
       )}
       {sheet && <div className="shade" onClick={() => open(undefined)} />}
@@ -699,7 +705,7 @@ export function Call({
         </button>
         <button
           className="btn hang"
-          onClick={() => (s.invite ? confirm(true) : s.end())}
+          onClick={() => (s.invite && !alone ? confirm(true) : s.end())}
         >
           <PhoneOff /> End call
         </button>

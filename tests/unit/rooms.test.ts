@@ -1,7 +1,13 @@
 import { it, expect, vi } from "vitest";
 import { Rooms } from "../../lib/rooms";
 import { maxPeople, message, ServerMessage } from "../../lib/protocol";
-import { budget } from "../../lib/quality";
+import {
+  budget,
+  canGrow,
+  Monitor,
+  videoLimits,
+  voiceLimits,
+} from "../../lib/quality";
 function setup() {
   const rooms = new Rooms(60000, 10000);
   const invite = "guest";
@@ -81,21 +87,62 @@ it("never forwards activity before approval", () => {
   expect(b.close).toHaveBeenCalled();
   expect(a.send).not.toHaveBeenCalledWith(m);
 });
-it("reserves headroom, divides paired video and responds to loss", () => {
-  const stats = {
-    up: 0,
-    down: 0,
-    rtt: 60,
-    loss: 0,
-    jitter: 3,
-    available: 2000,
-    dropped: 0,
-    video: [],
-  };
-  expect(budget("Auto", 2, stats)).toBe(800);
-  expect(budget("Auto", 1, stats)).toBe(1600);
-  expect(budget("360", 1, stats)).toBe(550);
-  expect(budget("Auto", 2, { ...stats, loss: 9 })).toBeLessThan(800);
+it("keeps the short side of upright and sideways video at full size", () => {
+  const upright = { width: 720, height: 1280 };
+  const sideways = { width: 1280, height: 720 };
+  for (const size of [upright, sideways]) {
+    expect(videoLimits("Auto", 3000, size)).toMatchObject({
+      scaleResolutionDownBy: 1,
+      maxFramerate: 30,
+    });
+    expect(videoLimits("360", 700, size).scaleResolutionDownBy).toBe(2);
+    expect(videoLimits("Auto", 333, size)).toMatchObject({
+      scaleResolutionDownBy: 2,
+      maxFramerate: 15,
+    });
+  }
+});
+it("enlarges shrunken video only with bandwidth to spare", () => {
+  const small = { short: 270, reason: "bandwidth" };
+  expect(canGrow(small, 720, 6000, 5000)).toBe(true);
+  expect(canGrow(small, 720, 6000, 2000)).toBe(false);
+  expect(canGrow(small, 720, 6000)).toBe(false);
+  expect(canGrow({ ...small, reason: "cpu" }, 720, 6000, 9000)).toBe(false);
+  expect(canGrow({ ...small, short: 720 }, 720, 6000, 9000)).toBe(false);
+  expect(canGrow(undefined, 720, 6000, 9000)).toBe(false);
+});
+it("gives voice more data in small calls and less on weak networks", () => {
+  expect(voiceLimits(1).maxBitrate).toBe(64000);
+  expect(voiceLimits(1, 5000).maxBitrate).toBe(64000);
+  expect(voiceLimits(1, 200).maxBitrate).toBe(32000);
+  expect(voiceLimits(maxPeople - 1).maxBitrate).toBe(32000);
+  expect(voiceLimits(1).priority).toBe("high");
+});
+it("sets each limit once and again only when it changes", async () => {
+  const sender = (kind: string) => ({
+    track: { kind, getSettings: () => ({ width: 1280, height: 720 }) },
+    getParameters: () => ({ encodings: [{}] }),
+    setParameters: vi.fn().mockResolvedValue(undefined),
+  });
+  const video = sender("video"),
+    mic = sender("audio");
+  const pc = {
+    getStats: async () => new Map(),
+    getTransceivers: () =>
+      [video, mic, { track: null }].map((sender) => ({ sender, mid: null })),
+  } as unknown as RTCPeerConnection;
+  const monitor = new Monitor();
+  await monitor.sample(pc, "Auto");
+  await monitor.sample(pc, "Auto");
+  expect(video.setParameters).toHaveBeenCalledOnce();
+  expect(mic.setParameters).toHaveBeenCalledOnce();
+  await monitor.sample(pc, "360");
+  expect(video.setParameters).toHaveBeenCalledTimes(2);
+  expect(mic.setParameters).toHaveBeenCalledOnce();
+  video.setParameters.mockRejectedValueOnce(new Error("Busy"));
+  await monitor.sample(pc, "480");
+  await monitor.sample(pc, "480");
+  expect(video.setParameters).toHaveBeenCalledTimes(4);
 });
 it("stays open for the same link after the last guest leaves", () => {
   const { rooms, room, a, join } = setup();
@@ -122,28 +169,19 @@ it("stays open for the same link after the last guest leaves", () => {
   expect(rooms.rooms.has(room)).toBe(false);
 });
 it("shares one upload total between every connection", () => {
-  const stats = {
-    up: 0,
-    down: 0,
-    rtt: 60,
-    loss: 0,
-    jitter: 3,
-    dropped: 0,
-    video: [],
-  };
   // Two people keep full quality at every setting.
   for (const [quality, limit] of [
-    ["Auto", 2200],
-    ["360", 550],
-    ["1080", 4000],
+    ["Auto", 3000],
+    ["360", 700],
+    ["1080", 5000],
   ] as const)
-    expect(budget(quality, 2, stats, 1)).toBe(limit);
+    expect(budget(quality, 2)).toBe(limit);
   for (let connections = 2; connections < maxPeople; connections++)
     for (const cameras of [1, 2])
       expect(
-        budget("Auto", cameras, stats, connections) * cameras * connections,
+        budget("Auto", cameras, connections) * cameras * connections,
       ).toBeLessThanOrEqual(6000);
-  expect(budget("Auto", 2, stats, maxPeople - 1)).toBe(333);
+  expect(budget("Auto", 2, maxPeople - 1)).toBe(333);
 });
 it("rejects guest approval and cannot resume expired sessions", () => {
   const { rooms, join, room } = setup();

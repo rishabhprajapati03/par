@@ -12,25 +12,55 @@ export type Metrics = {
 // Every connection sends its own copy, so all of them share one upload total.
 // It never limits a call between two people.
 const total = 6000;
-export function budget(
-  q: Quality,
-  count: number,
-  stats: Metrics,
-  connections = 1,
-) {
-  const limit = { Auto: 2200, 360: 550, 480: 950, 720: 2200, 1080: 4000 }[q];
-  const ceiling = Math.min(
-    limit,
-    Math.max(total, limit * 2) / (Math.max(count, 1) * connections),
-  );
-  const available = stats.available ?? (ceiling * count + 100) / 0.85;
-  const share = (available * 0.85 - 100) / Math.max(count, 1);
-  return Math.max(
-    45,
-    Math.floor(
-      Math.min(ceiling, share) * (stats.loss > 5 || stats.rtt > 500 ? 0.65 : 1),
+const limits = { Auto: 3000, 360: 700, 480: 1200, 720: 3000, 1080: 5000 };
+// The most each camera may use, in kbps. The browser adapts below this to suit
+// the network. A cap that followed its estimate would hold that estimate down.
+export function budget(q: Quality, count: number, connections = 1) {
+  const limit = limits[q];
+  return Math.floor(
+    Math.min(
+      limit,
+      Math.max(total, limit * 2) / (Math.max(count, 1) * connections),
     ),
   );
+}
+export function videoLimits(
+  quality: Quality,
+  target: number,
+  { width = 1280, height = 720 }: MediaTrackSettings = {},
+) {
+  // A phone held upright sends tall video, so measure the shorter side.
+  const size = Math.min(width, height);
+  const most = Math.min(
+    Number(quality) || 720,
+    target < 400 ? 360 : target < 800 ? 480 : target < 1600 ? 720 : 1080,
+  );
+  return {
+    maxBitrate: target * 1000,
+    maxFramerate: target < 400 ? 15 : 30,
+    scaleResolutionDownBy: Math.max(1, size / most),
+  };
+}
+// After a slow start or a dip, the browser takes up to a minute to enlarge the
+// video again. Asking it to keep the size clears that at once. Do this only
+// with bandwidth to spare, and never when the device itself is struggling.
+export function canGrow(
+  sent: { short: number; reason?: string } | undefined,
+  size: number,
+  needed: number,
+  available = 0,
+) {
+  return (
+    sent?.reason === "bandwidth" &&
+    sent.short < size * 0.9 &&
+    available > needed * 0.7
+  );
+}
+// Voice needs little data, but every connection sends it twice for safety.
+export function voiceLimits(connections: number, available = Infinity) {
+  const rate =
+    available < 300 || connections > 5 ? 32 : connections > 3 ? 48 : 64;
+  return { maxBitrate: rate * 1000, priority: "high" as const };
 }
 export class Monitor {
   private previous?: {
@@ -40,9 +70,7 @@ export class Monitor {
     lost: number;
     packets: number;
   };
-  private last = 0;
-  private cap = 0;
-  private connections = 1;
+  private applied = new WeakMap<RTCRtpSender, string>();
   async sample(pc: RTCPeerConnection, quality: Quality, connections = 1) {
     const report = await pc.getStats();
     const metrics: Metrics = {
@@ -62,11 +90,19 @@ export class Monitor {
       packets: 0,
     };
     let pair: string | undefined;
+    const sent = new Map<string, { short: number; reason?: string }>();
     report.forEach((s) => {
       if (s.type === "transport") pair = s.selectedCandidatePairId;
       if (s.type === "remote-inbound-rtp")
         metrics.loss = Math.max(metrics.loss, (s.fractionLost || 0) * 100);
-      if (s.type === "outbound-rtp") now.sent += s.bytesSent || 0;
+      if (s.type === "outbound-rtp") {
+        now.sent += s.bytesSent || 0;
+        if (s.mid && s.frameWidth)
+          sent.set(s.mid, {
+            short: Math.min(s.frameWidth, s.frameHeight),
+            reason: s.qualityLimitationReason,
+          });
+      }
       if (s.type === "inbound-rtp") {
         now.received += s.bytesReceived || 0;
         now.lost += s.packetsLost || 0;
@@ -115,40 +151,45 @@ export class Monitor {
       );
     }
     this.previous = now;
-    const video = pc.getSenders().filter((s) => s.track?.kind === "video");
-    const target = budget(quality, video.length, metrics, connections);
-    // Apply a new share as soon as someone joins or leaves.
-    if (connections !== this.connections) this.cap = 0;
-    this.connections = connections;
-    if (
-      video.length &&
-      (!this.cap ||
-        (now.timestamp - this.last >= 8000 &&
-          Math.abs(target - this.cap) > 0.15 * this.cap))
-    ) {
-      this.cap = target;
-      this.last = now.timestamp;
-      for (const sender of video) {
-        const params = sender.getParameters();
-        if (!params.encodings?.length) continue;
-        const height = sender.track?.getSettings().height || 720;
-        const maxHeight = Math.min(
-          Number(quality) || 720,
-          target < 400 ? 360 : target < 800 ? 480 : target < 1600 ? 720 : 1080,
-        );
-        Object.assign(params.encodings[0], {
-          maxBitrate: target * 1000,
-          maxFramerate: target < 300 ? 12 : target < 400 ? 15 : 30,
-          scaleResolutionDownBy: Math.max(1, height / maxHeight),
-        });
-        await sender.setParameters(params).catch(() => {
-          this.cap = 0;
-        });
+    const live = pc.getTransceivers().filter((t) => t.sender.track);
+    const cameras = live.filter((t) => t.sender.track?.kind === "video").length;
+    const target = budget(quality, cameras, connections);
+    for (const { sender, mid } of live) {
+      if (sender.track?.kind !== "video") {
+        await this.apply(sender, voiceLimits(connections, metrics.available));
+        continue;
       }
+      const settings = sender.track.getSettings();
+      const limits = videoLimits(quality, target, settings);
+      const { width = 1280, height = 720 } = settings;
+      const grow = canGrow(
+        sent.get(mid ?? ""),
+        Math.min(width, height) / limits.scaleResolutionDownBy,
+        target * cameras,
+        metrics.available,
+      );
+      await this.apply(
+        sender,
+        limits,
+        grow ? "maintain-resolution" : "maintain-framerate",
+      );
     }
     return metrics;
   }
-  reset() {
-    this.cap = 0;
+  private async apply(
+    sender: RTCRtpSender,
+    limits: Partial<RTCRtpEncodingParameters>,
+    degradationPreference?: RTCDegradationPreference,
+  ) {
+    const key = JSON.stringify([limits, degradationPreference]);
+    if (this.applied.get(sender) === key) return;
+    const params = sender.getParameters();
+    if (!params.encodings?.length) return;
+    Object.assign(params.encodings[0], limits);
+    if (degradationPreference) Object.assign(params, { degradationPreference });
+    this.applied.set(sender, key);
+    await sender.setParameters(params).catch(() => {
+      this.applied.delete(sender);
+    });
   }
 }

@@ -53,3 +53,10 @@ export const stopped = (page: Page) =>
       (t) => t.readyState === "ended",
     ),
   );
+// Someone who refuses access joins with every device off.
+export const deny = (page: Page) =>
+  page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException("Denied", "NotAllowedError");
+    };
+  });
