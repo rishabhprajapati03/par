@@ -51,7 +51,7 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 
 **Coming back.** The server holds a place for two minutes for a guest and ten for the host, because phones pause background pages. A room that nobody claims lasts 30 seconds. `lib/rejoin.ts` keeps the room code, role key, session, name and device choices in the tab's session storage. Leaving, being removed or a closed room clears it. Closing a page looks the same as refreshing it, so the server waits instead of removing the person at once.
 
-**Free hosting.** Every page requests `/wake`, which starts a sleeping server. Open rooms send a message every four minutes to keep it awake. A browser waits up to two minutes for the server to start.
+**Free hosting.** Every page requests `/wake`, which starts a sleeping server, and repeats it every five minutes while the page is visible or a call page is open. Open rooms also send a message every four minutes. A browser waits up to two minutes for the server to start.
 
 **Late permission results.** A person can leave while the browser is still asking for the camera. `lib/media.ts` numbers each attempt and stops any track that arrives for an old one.
 

@@ -686,6 +686,43 @@ test("wakes the server on every page and waits while it starts", async ({
   await expect(page.getByText(/Getting things ready/)).toHaveCount(0);
 });
 
+test("keeps the server awake while the site is in use, and during a call", async ({
+  page,
+}) => {
+  let pings = 0;
+  await page.route("**/wake", (route) => {
+    pings++;
+    return route.fulfill({ status: 204 });
+  });
+  const hide = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        value: hidden,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await page.clock.install();
+  await page.goto("/");
+  await expect.poll(() => pings).toBe(1);
+  await page.clock.runFor(5 * 60000 + 1000);
+  await expect.poll(() => pings).toBe(2);
+  // A forgotten tab stops asking, and asks at once when it is used again.
+  await hide(true);
+  await page.clock.runFor(11 * 60000);
+  expect(pings).toBe(2);
+  await hide(false);
+  await expect.poll(() => pings).toBe(3);
+
+  // The call page keeps asking while the person uses another app.
+  await page.goto("/call#join");
+  await expect.poll(() => pings).toBe(4);
+  await hide(true);
+  await expect.poll(() => pings).toBe(5);
+  await page.clock.runFor(5 * 60000 + 1000);
+  await expect.poll(() => pings).toBe(6);
+});
+
 test("raises a hand, reacts, shows who speaks and lets the host remove a guest", async ({
   page,
   browser,
