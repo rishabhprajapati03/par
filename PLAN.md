@@ -38,10 +38,12 @@ The owner confirmed on 2026-12-30 that the deployed site worked, including video
 
 Without a relay, people on some office and mobile networks see **Can’t connect**.
 
-- [ ] Choose a provider and create an account (owner)
-- [ ] Support that provider's credentials, keeping its key on the rooms server: `lib/rooms.ts`
-- [ ] Add tests, including when the provider is unavailable
-- [ ] Add the settings on Render (owner)
+- [x] Choose a provider: Metered, free for 20 GB a month
+- [x] Create the account (owner)
+- [ ] Create a credential (owner)
+- [x] Support its credentials, keeping the key on the rooms server: `lib/relay.ts`, `lib/rooms.ts`
+- [x] Add tests, including when the provider is unavailable
+- [ ] Add `TURN_APP` and `TURN_API_KEY` on Render (owner)
 - [ ] Confirm that a call forced through the relay works
 
 ### 3. Phase 9: ready for the public
@@ -63,7 +65,7 @@ Without a relay, people on some office and mobile networks see **Can’t connect
 | Cameras at start | One. The second is added during the call                                    |
 | Two cameras fail | Keep one on, and show a message that closes after eight seconds             |
 | Leaving the page | Host has ten minutes to return, guests have two                             |
-| Relay            | Yes, provider still to be chosen                                            |
+| Relay            | Metered, free plan                                                          |
 
 ## How we work
 

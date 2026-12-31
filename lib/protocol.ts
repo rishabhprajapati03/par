@@ -69,8 +69,8 @@ export type Signal = Exclude<
 >;
 const ice = z.strictObject({
   urls: z.array(z.string().max(512)).max(16),
-  username: z.string().max(128).optional(),
-  credential: z.string().max(128).optional(),
+  username: z.string().max(512).optional(),
+  credential: z.string().max(512).optional(),
 });
 export const serverMessage = z.discriminatedUnion("type", [
   ...signals,

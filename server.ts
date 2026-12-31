@@ -4,6 +4,7 @@ import { createServer, get, IncomingMessage } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { Rooms, Channel } from "./lib/rooms";
 import { maxPeople, message } from "./lib/protocol";
+import { relay, relayReady } from "./lib/relay";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
@@ -26,8 +27,8 @@ if (
 const minutes = Number(process.env.ROOM_MINUTES || 60);
 if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)
   throw Error("Invalid ROOM_MINUTES");
-if (Boolean(process.env.TURN_URLS) !== Boolean(process.env.TURN_SECRET))
-  throw Error("Configure TURN URLs and secret together");
+if (Boolean(process.env.TURN_APP) !== Boolean(process.env.TURN_API_KEY))
+  throw Error("Set TURN_APP and TURN_API_KEY together");
 const rooms = (globalThis.callRooms = new Rooms(minutes * 60000));
 const limits = new Map<string, { end: number; count: number }>();
 function allowed(req: IncomingMessage, kind: string, max: number) {
@@ -175,4 +176,7 @@ async function compileRoutes() {
 server.listen(port, hostname, async () => {
   if (dev) await compileRoutes();
   console.log("Gossip ready at " + url.origin);
+  // Shows a wrong key at the start, not in someone's call.
+  if (!relayReady()) console.log("Relay not set up");
+  else if (await relay()) console.log("Relay ready");
 });

@@ -1,7 +1,8 @@
-import { randomBytes, createHmac } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { stunUrls } from "./config";
 import { maxPeople } from "./protocol";
 import type { ClientMessage, Credentials, ServerMessage } from "./protocol";
+import { relay } from "./relay";
 const key = () => randomBytes(24).toString("hex");
 export interface Channel {
   send: (msg: ServerMessage) => void;
@@ -23,22 +24,10 @@ type Room = {
   deadline: number;
   host?: Member;
   epoch: number;
+  // Access to the relay, for approved people only.
+  relay?: Awaited<ReturnType<typeof relay>>;
+  asking?: boolean;
 };
-function ice(expires: number) {
-  const list: Extract<ServerMessage, { type: "start" }>["iceServers"] = [];
-  const stun = stunUrls();
-  if (stun) list.push({ urls: stun.split(",") });
-  const secret = process.env.TURN_SECRET;
-  if (secret && process.env.TURN_URLS) {
-    const username = Math.ceil(expires / 1000) + ":" + key();
-    list.push({
-      urls: process.env.TURN_URLS.split(","),
-      username,
-      credential: createHmac("sha1", secret).update(username).digest("base64"),
-    });
-  }
-  return list;
-}
 export class Rooms {
   rooms = new Map<string, Room>();
   members = new Map<Channel, { id: string; member: Member }>();
@@ -49,7 +38,22 @@ export class Rooms {
     // room depends on the host, who gets longer.
     private grace = 120000,
     private hostGrace = 600000,
+    private askRelay = relay,
   ) {}
+
+  // Runs when someone arrives, so the answer is there before anyone is let in.
+  // After a failure, the next arrival tries again.
+  private async prepare(r: Room) {
+    if (r.relay || r.asking) return;
+    r.asking = true;
+    r.relay = await this.askRelay();
+    r.asking = false;
+  }
+
+  private ice(r: Room) {
+    const stun = stunUrls();
+    return [...(stun ? [{ urls: stun.split(",") }] : []), ...(r.relay ?? [])];
+  }
 
   create(): Credentials | null {
     if (this.rooms.size >= 2000) return null;
@@ -134,7 +138,7 @@ export class Rooms {
         epoch,
         polite: false,
         name: m.name,
-        iceServers: ice(r.expires),
+        iceServers: this.ice(r),
         remaining,
       });
       m.channel.send({
@@ -142,7 +146,7 @@ export class Rooms {
         epoch,
         polite: true,
         name: other.name,
-        iceServers: ice(r.expires),
+        iceServers: this.ice(r),
         remaining,
       });
     }
@@ -224,6 +228,7 @@ export class Rooms {
       if (host) r.host = member;
       else r.guests.set(msg.session, member);
       this.members.set(ch, { id: msg.room, member });
+      void this.prepare(r);
       if (member.approved) this.connect(r, member);
       else ch.send({ type: "waiting" });
       if (host || !member.approved) this.pending(r);

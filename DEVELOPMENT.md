@@ -84,12 +84,16 @@ Local use needs none. [.env.example](.env.example) has a template.
 | `BIND_HOST`                | Server          | `0.0.0.0` when the host puts its own HTTPS proxy in front. Default `127.0.0.1`                              |
 | `PORT`                     | Server          | Default 3000. Hosts usually set it                                                                          |
 | `ROOM_MINUTES`             | Server          | Longest call, 1 to 1440. Default 60                                                                         |
-| `TURN_URLS`, `TURN_SECRET` | Server          | Relay for networks that block direct connections. Set both or neither                                       |
+| `TURN_APP`, `TURN_API_KEY` | Server          | Metered relay for networks that block direct connections. Set both or neither                               |
 | `STUN_URLS`                | Server          | Comma-separated. Default is Google's public server. Empty turns it off. Manual mode reads it on the website |
 
 Addresses must be exact, such as `https://example.com`, without a path or trailing slash.
 
-`TURN_SECRET` is the shared key of a relay such as coturn with `use-auth-secret`. The server uses it to sign temporary credentials for approved people and never sends the key itself. The relay should block internal addresses and limit usage per person.
+**Relay.** Some networks block direct connections. The server then needs a relay from [Metered](https://dashboard.metered.ca), whose free plan carries 20 GB a month. In its dashboard open **TURN Server → Credentials**, create a credential, and choose **Get credential → Show API Key**. On the rooms server only, set `TURN_API_KEY` to that key and `TURN_APP` to the app name, which is the part before `.metered.live`. Do not use the account's **Secret Key**.
+
+The server fetches the relay's addresses and password when someone joins a room, and shares them with approved people. The browser uses the relay only when no direct path works. Media stays encrypted through it. If Metered does not answer, calls work without the relay. The password does not expire: if someone misuses it, delete the credential, create a new one, and update `TURN_API_KEY`.
+
+At the start the log says **Relay ready**, **Relay not set up**, or **Relay unavailable** with a reason. A status in the 400s means a wrong app name or key. With both values in a local `.env`, the browser test `connects through the relay alone` runs instead of being skipped. Manual mode has no relay.
 
 ## Checks
 

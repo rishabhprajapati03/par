@@ -1021,3 +1021,39 @@ test("the buttons step aside for the video, and a waking tap presses nothing", a
   await expect(idle).toHaveCount(0);
   await context.close();
 });
+
+test("connects through the relay alone", async ({ page, browser }) => {
+  let offered = false;
+  page.on("websocket", (s) =>
+    s.on("framereceived", ({ payload }) => {
+      offered ||= /"turns?:/.test(String(payload));
+    }),
+  );
+  const guest = await browser.newPage();
+  for (const tab of [page, guest])
+    await tab.addInitScript(() => {
+      const Original = RTCPeerConnection;
+      window.RTCPeerConnection = class extends Original {
+        constructor(config?: RTCConfiguration) {
+          super({ ...config, iceTransportPolicy: "relay" });
+        }
+      };
+    });
+  await prepare(page, "Host", "/call#create", true);
+  const link = await page.getByLabel("Call link").inputValue();
+  await prepare(guest, "Guest", link, true);
+  await page.getByText("Let in").click();
+  await expect(guest.getByLabel("People", { exact: true })).toBeVisible();
+  test.skip(!offered, "The server has no relay key");
+  for (const tab of [page, guest]) {
+    await expect(tab.getByText("Connected", { exact: true })).toBeVisible();
+    await expect
+      .poll(() =>
+        tab
+          .locator(".feeds video")
+          .evaluate((v) => (v as HTMLVideoElement).currentTime),
+      )
+      .toBeGreaterThan(0);
+  }
+  await guest.close();
+});
