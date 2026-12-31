@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import type { MouseEvent } from "react";
 import {
   Ellipsis,
-  Focus,
   LayoutGrid,
   MessageCircle,
   PhoneOff,
@@ -11,32 +11,21 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { grid, spotlight } from "@/lib/layout";
 import { sides } from "@/lib/media";
-import type { Capture, Side } from "@/lib/media";
+import type { Capture } from "@/lib/media";
 import type { Peer } from "@/lib/peer";
 import type { Session } from "@/lib/session";
 import { Chat } from "./Chat";
-import { useAwake, useSpeaking } from "./hooks";
+import { useAwake, useIdle, useSize, useSpeaking } from "./hooks";
 import { Invite, JoinRequest } from "./Invite";
 import { usePip } from "./Pip";
 import { Inputs, label, Notice } from "./Preview";
 import { More, People } from "./Sheets";
 import { Adapt, Closing, Info, Sound } from "./Status";
-import { Floating, Muted, Tile } from "./Tile";
+import { Floating, Tile } from "./Tile";
+import type { View } from "./Tile";
 
-type View = {
-  key: string;
-  id: number;
-  name: string;
-  status?: string;
-  muted: boolean;
-  raised: boolean;
-  speaking: boolean;
-  own: boolean;
-  side?: Side | "screen";
-  track?: MediaStreamTrack;
-  mirror?: boolean;
-};
 export function Call({
   session: s,
   media,
@@ -53,16 +42,33 @@ export function Call({
   const [ending, confirm] = useState(false);
   const [sheet, open] = useState<"more" | "people" | "chat">();
   const [seen, see] = useState(0);
+  const [wide, widen] = useState<string>();
+  const [ratio, measure] = useState(16 / 9);
+  const [root, page] = useSize();
+  const [feeds, area] = useSize();
   const speaking = useSpeaking(s);
   useEffect(() => {
     // Listen on the window, since focus is lost when a button disappears.
-    const close = (e: KeyboardEvent) => e.key === "Escape" && open(undefined);
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      open(undefined);
+      widen(undefined);
+    };
+    // Leaving the browser's full screen, such as with a back swipe.
+    const change = () => !document.fullscreenElement && widen(undefined);
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    document.addEventListener("fullscreenchange", change);
+    return () => {
+      window.removeEventListener("keydown", close);
+      document.removeEventListener("fullscreenchange", change);
+      if (document.fullscreenElement)
+        void document.exitFullscreen().catch(() => {});
+    };
   }, []);
   useAwake();
   const callers = s.callers;
   const alone = !callers.length;
+  const group = callers.length > 1;
   // The link shows by itself until someone joins, unless the host closes it.
   const inviting = !!s.invite && (invite ?? alone);
   const connections = Math.max(
@@ -77,7 +83,8 @@ export function Call({
     status: p.status,
     muted: p.status === "Connected" && !p.remote.mic,
     raised: p.peer.raised,
-    speaking: speaking.includes(id),
+    // With one other person there is no doubt about who speaks.
+    speaking: group && speaking.includes(id),
   }));
   if (!hidden)
     people.push({
@@ -92,8 +99,9 @@ export function Call({
   // One window per active camera, or a single name tile when both are off.
   const tiles = people.flatMap(({ id, tracks, ...person }): View[] => {
     const own = id === -1;
+    // A view of your own screen would repeat itself without end.
     const active = ([...sides, "screen"] as const).filter(
-      (side) => tracks[side],
+      (side) => tracks[side] && !(own && side === "screen"),
     );
     if (!active.length) return [{ ...person, id, own, key: id + "name" }];
     return active.map((side) => ({
@@ -109,12 +117,13 @@ export function Call({
   const videos = tiles.filter((t) => t.track);
   // Someone's shared screen fills the view until the person picks another.
   const shared = videos.find((t) => t.side === "screen" && !t.own);
-  const grid = selected === "grid" && !!shared;
+  const everyone = selected === "everyone" && !!shared;
   const chosen = videos.find((t) => t.key === selected)?.key;
-  const focus = chosen ?? (grid ? undefined : shared?.key);
+  const focus = chosen ?? (everyone ? undefined : shared?.key);
   // Forget a window that closed, so it does not take over when it returns.
-  if (selected !== undefined && chosen === undefined && !grid) set(undefined);
-  const pick = (key?: string) => set(key ?? (shared ? "grid" : undefined));
+  if (selected !== undefined && chosen === undefined && !everyone)
+    set(undefined);
+  const pick = (key?: string) => set(key ?? (shared ? "everyone" : undefined));
   const remote = videos.filter((t) => !t.own);
   const small =
     remote.find((t) => t.key === focus) ?? shared ?? remote[0] ?? videos[0];
@@ -133,44 +142,74 @@ export function Call({
     callers.length === 1 ? ordered.filter((t) => t.own === main) : ordered;
   const floating =
     callers.length === 1 ? ordered.filter((t) => t.own !== main) : [];
+  const screen = stage[0]?.side === "screen";
+  const spot = stage.length > 1 && stage[0].key === focus;
+  const boxes = spot
+    ? spotlight(stage.length, area, screen ? ratio : undefined)
+    : grid(stage.length, area);
+  const full = stage.find((t) => t.key === wide && t.track)?.key;
+  if (wide !== undefined && !full) widen(undefined);
+  // The video runs behind the buttons in a call between two people, and on a
+  // phone held sideways, where there is no room for both.
+  const over =
+    (!group && !spot && !screen) ||
+    (page.width > page.height && page.height <= 580);
+  const { idle, woke, rest } = useIdle(
+    over &&
+      !alone &&
+      !full &&
+      stage.some((t) => t.track) &&
+      !(sheet || inviting || ending || s.request || media.message),
+  );
+  const swallow = (e: MouseEvent) => {
+    if (woke.current) e.stopPropagation();
+  };
+  const expand = (key: string, show: boolean) => {
+    widen(show ? key : undefined);
+    // This only hides the browser's own bars, and iPhones do not offer it.
+    if (show)
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement)
+      void document.exitFullscreen().catch(() => {});
+  };
   // Name the camera only where it tells two windows apart.
-  const title = (tile: View, full = false) => {
-    if (tile.side === "screen")
-      return tile.own ? "Your screen" : tile.name + "’s screen";
+  const title = (tile: View, long = false) => {
+    if (!tile.side) return tile.name;
+    if (tile.side === "screen") return tile.name + "’s screen";
     const other = tile.side === "front" ? "rear" : "front";
     const both = tiles.some((t) => t.id === tile.id && t.side === other);
-    return both || full ? tile.name + " · " + label[tile.side!] : tile.name;
+    return both || long ? tile.name + " · " + label[tile.side] : tile.name;
   };
-  const render = (tile: View) =>
-    tile.track ? (
+  const render = (tile: View, i: number) => {
+    const staged = stage.includes(tile);
+    const focused = staged && spot && i === 0;
+    const opens = tile.side === "screen" && (focused || stage.length < 2);
+    const swaps = !!tile.track && (!staged || stage.length > 1);
+    return (
       <Tile
         key={tile.key}
+        tile={tile}
         title={title(tile)}
-        view={title(tile, true)}
-        track={tile.track}
-        mirror={tile.mirror}
-        screen={tile.side === "screen"}
-        muted={tile.muted ? tile.name : undefined}
-        raised={tile.raised}
-        speaking={tile.speaking}
-        focused={focus === tile.key}
-        focus={() => pick(focus === tile.key ? undefined : tile.key)}
+        label={(swaps && !focused ? "Enlarge " : "") + title(tile, true)}
+        quiet={!group}
+        box={staged ? boxes[i] : undefined}
+        full={full === tile.key}
+        expand={
+          staged && (opens || focused)
+            ? (show) => expand(tile.key, show)
+            : undefined
+        }
+        resized={tile.side === "screen" ? measure : undefined}
+        press={() => {
+          if (full) return;
+          if (staged && woke.current) return;
+          if (staged && opens) expand(tile.key, true);
+          else if (swaps) pick(focused ? undefined : tile.key);
+          else if (over) rest();
+        }}
       />
-    ) : (
-      <div
-        key={tile.key}
-        className={"tile" + (tile.speaking ? " speaking" : "")}
-      >
-        <div className="name" data-initial={[...tile.name][0].toUpperCase()}>
-          <p>
-            {tile.raised && <span aria-hidden>✋ </span>}
-            {tile.name}
-            {tile.muted && <Muted name={tile.name} />}
-          </p>
-          {tile.status !== "Connected" && <small>{tile.status}</small>}
-        </div>
-      </div>
     );
+  };
   const toggle = (next: typeof sheet) =>
     open(sheet === next ? undefined : next);
   // Narrow screens have no room for it in the bar, so it moves into More.
@@ -190,26 +229,24 @@ export function Call({
       </button>
     );
   return (
-    <main className="call">
+    <main
+      ref={root}
+      className={"call" + (over ? " over" : "") + (idle ? " idle" : "")}
+    >
       {callers.slice(1).map(([id, p]) => (
         <Adapt key={id} peer={p.peer} media={media} connections={connections} />
       ))}
-      <div className="toolbar">
+      <div className="toolbar" onClickCapture={swallow}>
         <div className="flex gap-2">
-          <button
-            className="round"
-            aria-label={focus === undefined ? "Enlarge one" : "Show everyone"}
-            disabled={!videos.length}
-            onClick={() =>
-              pick(focus === undefined ? videos[0].key : undefined)
-            }
-          >
-            {focus === undefined ? (
-              <Focus size={20} />
-            ) : (
+          {spot && (
+            <button
+              className="round"
+              aria-label="Show everyone"
+              onClick={() => pick()}
+            >
               <LayoutGrid size={20} />
-            )}
-          </button>
+            </button>
+          )}
           <button
             className="round relative"
             aria-label={unread ? `Chat, ${unread} new` : "Chat"}
@@ -266,13 +303,7 @@ export function Call({
       </div>
       <Closing closes={s.closes} />
       <div className="stage">
-        <div
-          className={
-            "feeds tiles-" +
-            Math.min(stage.length, 21) +
-            (focus ? " focused" : "")
-          }
-        >
+        <div className="feeds" ref={feeds}>
           {stage.map(render)}
         </div>
         {floating.length > 0 && <Floating>{floating.map(render)}</Floating>}
@@ -343,7 +374,7 @@ export function Call({
       )}
       {sheet === "chat" && <Chat session={s} />}
       {sheet === "people" && <People session={s} media={media} />}
-      <div className="controls">
+      <div className="controls" onClickCapture={swallow}>
         <Inputs media={media} />
         {share("btn wide")}
         <button

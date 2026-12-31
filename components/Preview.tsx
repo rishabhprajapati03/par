@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { Mic, MicOff, SwitchCamera, Video, VideoOff, X } from "lucide-react";
 import { opposite, sides } from "@/lib/media";
 import type { Capture } from "@/lib/media";
@@ -12,11 +13,15 @@ export function Feed({
   mirror = false,
   details = false,
   report,
+  resized,
+  style,
 }: {
   track: MediaStreamTrack;
   mirror?: boolean;
   details?: boolean;
   report?: (state: string) => void;
+  resized?: (ratio: number) => void;
+  style?: CSSProperties;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [status, set] = useState("Checking frames…");
@@ -74,7 +79,10 @@ export function Feed({
         muted
         autoPlay
         playsInline
-        style={{ transform: mirror ? "scaleX(-1)" : undefined }}
+        onResize={({ currentTarget: v }) =>
+          v.videoHeight && resized?.(v.videoWidth / v.videoHeight)
+        }
+        style={{ ...style, transform: mirror ? "scaleX(-1)" : undefined }}
       />
       {details && (
         <span className="absolute bottom-3 left-3 chip">{status}</span>
@@ -88,7 +96,7 @@ export function Lens({ media }: { media: Capture }) {
   const active = sides.filter((s) => media.tracks[s]);
   if (active.length)
     return (
-      <div className={"lens feeds tiles-" + active.length}>
+      <div className="lens previews">
         {active.map((s) => (
           <div className="tile" key={s}>
             <Feed

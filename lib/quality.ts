@@ -3,7 +3,7 @@ type Metrics = { available?: number; loss: number; rtt: number };
 // Every connection sends its own copy, so all of them share one upload total.
 // It never limits a call between two people.
 const total = 6000;
-const limits = { Auto: 3000, 360: 700, 480: 1200, 720: 3000, 1080: 5000 };
+const limits = { Auto: 2000, 360: 700, 480: 1200, 720: 3000, 1080: 5000 };
 // The most each camera may use, in kbps. The browser adapts below this to suit
 // the network. A cap that followed its estimate would hold that estimate down.
 // A shared screen takes up to half of the total, and cameras divide the rest.
@@ -22,21 +22,38 @@ export function budget(
     ),
   );
 }
+// The largest picture that a measured speed can carry smoothly, in kbps for
+// each camera. The browser alone keeps a large picture for seconds after the
+// network slows, and everything it sends meanwhile arrives late. Growing needs
+// more room than shrinking, so that the size does not keep changing.
+export function affordable(speed: number | undefined, last = 1080) {
+  if (speed === undefined) return last;
+  const steps = [
+    [360, 0],
+    [540, 700],
+    [1080, 1200],
+  ];
+  const size = (rate: number) =>
+    steps.findLast(([, needed]) => rate >= needed)![0];
+  return Math.min(size(speed), Math.max(last, size(speed / 1.25)));
+}
 export function videoLimits(
   quality: Quality,
   target: number,
   { width = 1280, height = 720 }: MediaTrackSettings = {},
+  most = 1080,
 ) {
   // A phone held upright sends tall video, so measure the shorter side.
   const size = Math.min(width, height);
-  const most = Math.min(
+  const largest = Math.min(
+    most,
     Number(quality) || 720,
     target < 400 ? 360 : target < 800 ? 480 : target < 1600 ? 720 : 1080,
   );
   return {
     maxBitrate: target * 1000,
     maxFramerate: target < 400 ? 15 : 30,
-    scaleResolutionDownBy: Math.max(1, size / most),
+    scaleResolutionDownBy: Math.max(1, size / largest),
   };
 }
 export function screenLimits(
@@ -74,6 +91,7 @@ export function voiceLimits(connections: number, available = Infinity) {
 }
 export class Monitor {
   private previous?: { lost: number; packets: number };
+  private size = 1080;
   private applied = new WeakMap<RTCRtpSender, string>();
   async sample(pc: RTCPeerConnection, quality: Quality, connections = 1) {
     const report = await pc.getStats();
@@ -119,6 +137,10 @@ export class Monitor {
       (t) => t.sender.track?.kind === "video" && t.sender !== screen,
     ).length;
     const target = budget(quality, cameras, connections, !!screen?.track);
+    this.size = affordable(
+      metrics.available && metrics.available / Math.max(1, cameras),
+      this.size,
+    );
     for (const { sender, mid } of live) {
       if (sender === screen) {
         await this.apply(
@@ -133,7 +155,7 @@ export class Monitor {
         continue;
       }
       const settings = sender.track.getSettings();
-      const limits = videoLimits(quality, target, settings);
+      const limits = videoLimits(quality, target, settings, this.size);
       const { width = 1280, height = 720 } = settings;
       const grow = canGrow(
         sent.get(mid ?? ""),
