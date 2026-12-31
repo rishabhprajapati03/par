@@ -2,6 +2,7 @@ import { it, expect, vi } from "vitest";
 import { Rooms } from "../../lib/rooms";
 import { maxPeople, message, ServerMessage } from "../../lib/protocol";
 import {
+  affordable,
   budget,
   canGrow,
   Monitor,
@@ -175,7 +176,7 @@ it("stays open for the same link after the last guest leaves", () => {
 it("shares one upload total between every connection", () => {
   // Two people keep full quality at every setting.
   for (const [quality, limit] of [
-    ["Auto", 3000],
+    ["Auto", 2000],
     ["360", 700],
     ["1080", 5000],
   ] as const)
@@ -186,6 +187,23 @@ it("shares one upload total between every connection", () => {
         budget("Auto", cameras, connections) * cameras * connections,
       ).toBeLessThanOrEqual(6000);
   expect(budget("Auto", 2, maxPeople - 1)).toBe(333);
+});
+it("sends a smaller picture as soon as the network slows, without flicker", () => {
+  expect(affordable(undefined)).toBe(1080);
+  expect(affordable(5000)).toBe(1080);
+  expect(affordable(900)).toBe(540);
+  expect(affordable(300)).toBe(360);
+  // Growing again needs clearly more speed than shrinking did.
+  expect(affordable(750, 360)).toBe(360);
+  expect(affordable(900, 360)).toBe(540);
+  expect(affordable(1300, 540)).toBe(540);
+  expect(affordable(1600, 540)).toBe(1080);
+  // The limit on data stays, or the measured speed could never recover.
+  const small = videoLimits("Auto", 2000, { width: 720, height: 1280 }, 360);
+  expect(small).toMatchObject({
+    maxBitrate: 2000000,
+    scaleResolutionDownBy: 2,
+  });
 });
 it("divides upload between a shared screen and the cameras", () => {
   for (let connections = 1; connections < maxPeople; connections++) {

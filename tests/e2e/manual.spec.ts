@@ -147,7 +147,7 @@ test("a guest can switch cameras after the host replies slowly", async ({
   await expect(
     page
       .locator(".tile")
-      .filter({ has: page.getByLabel("Enlarge Guest · Back") })
+      .filter({ has: page.getByLabel("Guest · Back") })
       .locator("video"),
   ).toHaveCount(1);
   await guest.getByText("End call").click();

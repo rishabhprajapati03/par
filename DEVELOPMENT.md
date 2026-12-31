@@ -17,25 +17,26 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 
 ## Where things are
 
-| Path                               | Purpose                                                                        |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| `server.ts`                        | Rooms server: serves Next.js, `/signal`, `/wake`, origin checks, limits        |
-| `proxy.ts`                         | Content security policy with a new nonce for each page                         |
-| `app/`                             | Pages (`/`, `/call`, `/test`), `api/rooms`, `api/leave`, all styles            |
-| `lib/config.ts`                    | Reads the server addresses and STUN setting                                    |
-| `lib/protocol.ts`                  | Every signaling message, validated with Zod. Also `maxPeople`                  |
-| `lib/rooms.ts`                     | Rooms in memory: approval, pairs, grace periods, expiry                        |
-| `lib/session.ts`                   | The browser's side of a call: connect, reconnect, people, chat, reactions      |
-| `lib/peer.ts`                      | One WebRTC connection to one person                                            |
-| `lib/media.ts`                     | Cameras, microphone and screen sharing on this device                          |
-| `lib/quality.ts`                   | Bitrate and size limits for video, screens and voice                           |
-| `lib/rejoin.ts`                    | The entry that lets a refreshed tab return to its call                         |
-| `lib/manual.ts`, `lib/exchange.ts` | Manual mode, and its link and reply code format                                |
-| `components/Room.tsx`              | The `/call` page: name form, waiting, ended                                    |
-| `components/Call.tsx`              | The call screen. Its parts are in `Tile`, `Sheets`, `Status`, `Chat`, `Invite` |
-| `components/Preview.tsx`           | Video element, own preview, device buttons and messages                        |
-| `components/hooks.ts`, `Pip.ts`    | Device ownership, screen lock, speaker detection, small window                 |
-| `tests/`                           | `unit`, `integration` (against a running server) and `e2e` (browser)           |
+| Path                               | Purpose                                                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------- |
+| `server.ts`                        | Rooms server: serves Next.js, `/signal`, `/wake`, origin checks, limits           |
+| `proxy.ts`                         | Content security policy with a new nonce for each page                            |
+| `app/`                             | Pages (`/`, `/call`, `/test`), `api/rooms`, `api/leave`, all styles               |
+| `lib/config.ts`                    | Reads the server addresses and STUN setting                                       |
+| `lib/protocol.ts`                  | Every signaling message, validated with Zod. Also `maxPeople`                     |
+| `lib/rooms.ts`                     | Rooms in memory: approval, pairs, grace periods, expiry                           |
+| `lib/session.ts`                   | The browser's side of a call: connect, reconnect, people, chat, reactions         |
+| `lib/peer.ts`                      | One WebRTC connection to one person                                               |
+| `lib/media.ts`                     | Cameras, microphone and screen sharing on this device                             |
+| `lib/quality.ts`                   | Bitrate and size limits for video, screens and voice                              |
+| `lib/rejoin.ts`                    | The entry that lets a refreshed tab return to its call                            |
+| `lib/manual.ts`, `lib/exchange.ts` | Manual mode, and its link and reply code format                                   |
+| `components/Room.tsx`              | The `/call` page: name form, waiting, ended                                       |
+| `components/Call.tsx`              | The call screen. Its parts are in `Tile`, `Sheets`, `Status`, `Chat`, `Invite`    |
+| `lib/layout.ts`                    | Where every window goes: grid, enlarged window, and how much of a picture to crop |
+| `components/Preview.tsx`           | Video element, own preview, device buttons and messages                           |
+| `components/hooks.ts`, `Pip.ts`    | Device ownership, screen lock, speaker detection, small window                    |
+| `tests/`                           | `unit`, `integration` (against a running server) and `e2e` (browser)              |
 
 ## How a call works
 
@@ -56,11 +57,19 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 
 **Manual mode.** The host's link and the guest's reply code each hold a compressed connection description. They expire after ten minutes. There is no rejoining.
 
+## Call screen
+
+- **Two people:** the other person fills the screen behind the buttons, and your own view floats. Dragging moves it to a corner, and tapping it swaps the two. The buttons hide after five seconds without use, and a tap brings them back.
+- **Three or more:** a grid without empty corners, sized by `lib/layout.ts`.
+- **Shared screen or enlarged window:** it gets the most room, with everyone else beside it, or below it on an upright phone. **Full screen** turns a wide picture sideways on an upright phone. This works with rotation locked, and on iPhones, which cannot lock it from a page.
+- A picture fills its window unless that would hide more than about half of it.
+
 ## Quality
 
 - Auto aims for 720p at 30 frames per second for each camera. If a second camera cannot open, it tries 480p, then 360p, then stays with one.
-- Every two seconds the app sets the most each video may use: 3 Mbps in Auto and 5 Mbps at 1080p. All connections share about 6 Mbps, and a shared screen may take half.
+- Every second the app sets the most each video may use: 2 Mbps in Auto and 5 Mbps at 1080p. All connections share about 6 Mbps, and a shared screen may take half.
 - These are ceilings. The browser adapts below them. **Never cap video at the browser's bandwidth estimate**, because the estimate then cannot grow.
+- The picture gets smaller as soon as the measured speed drops, down to 360p, and grows again once there is clearly room. This changes its size only, not the ceiling. The browser alone reacts seconds late, and the video falls behind.
 - Size limits apply to the shorter side, so upright phone video stays sharp.
 - Voice uses 64 kbps, or down to 32 in large calls or on weak networks. It has priority over video, and is sent twice where supported so that lost packets are not heard.
 
