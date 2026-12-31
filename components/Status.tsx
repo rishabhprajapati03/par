@@ -70,12 +70,12 @@ export function Info({
         );
         // One bad sample is normal, so wait for a few in a row.
         bad = weak(data) ? bad + 1 : 0;
-        if (alive) set(bad > 2);
+        if (alive) set(bad > 5);
       } catch {
       } finally {
         busy = false;
       }
-    }, 2000);
+    }, 1000);
     return () => {
       alive = false;
       clearInterval(timer);
@@ -118,7 +118,7 @@ export function Adapt({
         void peer.monitor
           .sample(peer.pc, media.quality, connections)
           .catch(() => {});
-    }, 2000);
+    }, 1000);
     return () => clearInterval(timer);
   }, [peer, media, connections]);
   return null;

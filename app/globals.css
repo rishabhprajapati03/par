@@ -300,8 +300,7 @@ footer a:hover {
 .view {
   position: relative;
 }
-.lens,
-.lens.feeds {
+.lens {
   height: clamp(200px, 66dvh, 600px);
 }
 .lens.empty {
@@ -316,9 +315,12 @@ footer a:hover {
 .lens.empty p {
   max-width: 340px;
 }
-.lobby .tiles-2 {
-  --cols: 2;
-  --rows: 1;
+.previews {
+  display: flex;
+  gap: 6px;
+}
+.previews .tile {
+  flex: 1;
 }
 .check {
   display: grid;
@@ -349,8 +351,7 @@ footer a:hover {
     align-content: start;
     min-height: 0;
   }
-  .lens,
-  .lens.feeds {
+  .lens {
     height: clamp(190px, 46dvh, 460px);
   }
 }
@@ -380,7 +381,6 @@ footer a:hover {
   padding: 7px 12px;
   border-radius: 25px;
   background: #0d1512b8;
-  backdrop-filter: blur(10px);
   font-size: 13px;
   font-weight: 650;
   color: white;
@@ -400,11 +400,13 @@ footer a:hover {
 
 /* Call */
 .call {
+  /* Room for the buttons above and below the video. */
+  --top: 62px;
+  --bottom: calc(100px + max(8px, env(safe-area-inset-bottom)));
+  position: relative;
   height: 100dvh;
   min-height: 325px;
-  display: flex;
-  flex-direction: column;
-  padding: 0 14px;
+  overflow: hidden;
   background: var(--bg);
   color: white;
 }
@@ -418,7 +420,7 @@ footer a:hover {
 }
 .toolbar {
   justify-content: space-between;
-  padding: 12px 0;
+  padding: 10px 12px;
 }
 .round {
   background: var(--panel);
@@ -430,19 +432,11 @@ footer a:hover {
   background: var(--raised);
 }
 .feeds {
-  --cols: 1;
-  --rows: 1;
-  --gap: 6px;
-  display: flex;
-  flex-wrap: wrap;
-  place-content: center;
-  gap: var(--gap);
+  position: relative;
   height: 100%;
 }
-/* Rows wrap and centre, so an incomplete last row stays balanced. */
 .feeds .tile {
-  width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols) - 0.1px);
-  height: calc((100% - (var(--rows) - 1) * var(--gap)) / var(--rows) - 0.1px);
+  position: absolute;
   container: feed / size;
 }
 .feeds .name {
@@ -481,7 +475,7 @@ footer a:hover {
   top: 66px;
   left: 0;
   right: 0;
-  z-index: 40;
+  z-index: 60;
   width: min(100% - 24px, 380px);
   margin: 0 auto;
   padding: 14px 16px;
@@ -507,7 +501,7 @@ footer a:hover {
   background: #3a4f46;
 }
 .notice {
-  z-index: 45;
+  z-index: 65;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -551,7 +545,11 @@ footer a:hover {
   color: #ffc46b;
 }
 .closing {
-  margin-bottom: 8px;
+  position: absolute;
+  inset: calc(var(--top) + 4px) 0 auto;
+  z-index: 15;
+  width: fit-content;
+  margin: 0 auto;
   padding: 6px 12px;
   border-radius: 12px;
   background: #5a4310;
@@ -566,151 +564,23 @@ footer a:hover {
   margin-left: 8px;
 }
 
-/* Columns and rows for each number of windows */
-.tiles-2 {
-  --cols: 2;
-}
-.tiles-3,
-.tiles-4 {
-  --cols: 2;
-  --rows: 2;
-}
-.tiles-5,
-.tiles-6 {
-  --cols: 3;
-  --rows: 2;
-}
-.tiles-7,
-.tiles-8,
-.tiles-9 {
-  --cols: 3;
-  --rows: 3;
-}
-.tiles-10,
-.tiles-11,
-.tiles-12 {
-  --cols: 4;
-  --rows: 3;
-}
-.tiles-13,
-.tiles-14,
-.tiles-15,
-.tiles-16 {
-  --cols: 4;
-  --rows: 4;
-}
-.tiles-17,
-.tiles-18,
-.tiles-19,
-.tiles-20 {
-  --cols: 5;
-  --rows: 4;
-}
-.tiles-21 {
-  --cols: 6;
-  --rows: 4;
-}
-.focused .tile:not(:first-child) {
-  display: none;
-}
-@media (orientation: portrait) {
-  .tiles-2 {
-    --cols: 1;
-    --rows: 2;
-  }
-  .tiles-3 {
-    --cols: 1;
-    --rows: 3;
-  }
-  .tiles-5,
-  .tiles-6 {
-    --cols: 2;
-    --rows: 3;
-  }
-  .tiles-7,
-  .tiles-8 {
-    --cols: 2;
-    --rows: 4;
-  }
-  .tiles-9,
-  .tiles-10 {
-    --cols: 2;
-    --rows: 5;
-  }
-  .tiles-11,
-  .tiles-12 {
-    --cols: 3;
-    --rows: 4;
-  }
-  .tiles-13,
-  .tiles-14,
-  .tiles-15 {
-    --cols: 3;
-    --rows: 5;
-  }
-  .tiles-16,
-  .tiles-17,
-  .tiles-18 {
-    --cols: 3;
-    --rows: 6;
-  }
-  .tiles-19,
-  .tiles-20,
-  .tiles-21 {
-    --cols: 3;
-    --rows: 7;
-  }
-}
-/* A phone on its side is wide and short, so use fewer rows. */
-@media (orientation: landscape) and (max-height: 580px) {
-  .tiles-3 {
-    --cols: 3;
-    --rows: 1;
-  }
-  .tiles-7,
-  .tiles-8 {
-    --cols: 4;
-    --rows: 2;
-  }
-  .tiles-9,
-  .tiles-10 {
-    --cols: 5;
-    --rows: 2;
-  }
-  .tiles-11,
-  .tiles-12,
-  .tiles-13,
-  .tiles-14,
-  .tiles-15 {
-    --cols: 5;
-    --rows: 3;
-  }
-  .tiles-16,
-  .tiles-17,
-  .tiles-18 {
-    --cols: 6;
-    --rows: 3;
-  }
-  .tiles-19,
-  .tiles-20,
-  .tiles-21 {
-    --cols: 7;
-    --rows: 3;
-  }
-}
-.feeds.focused {
-  --cols: 1;
-  --rows: 1;
-}
-
 .stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
+  position: absolute;
+  inset: var(--top) 6px var(--bottom);
 }
 .call .tile {
-  border-radius: 16px;
+  border-radius: 12px;
   cursor: pointer;
+}
+.over .stage {
+  inset: 0;
+  background: black;
+}
+.over .feeds .tile {
+  border-radius: 0;
+}
+.over .feeds .tile:has(video) {
+  background: black;
 }
 .label {
   position: absolute;
@@ -720,12 +590,56 @@ footer a:hover {
   font-size: 12px;
   padding: 5px 10px;
 }
+/* The buttons cover the lower edge, so the name moves to the top. */
+.over .feeds .label {
+  top: calc(var(--top) + 4px);
+  bottom: auto;
+}
+.quiet:not(:focus-visible) {
+  opacity: 0;
+}
+.expand {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  min-height: 36px;
+}
+.screen .label {
+  max-width: calc(100% - 140px);
+}
 .screen video,
-.focused .tile video {
+.full video {
   object-fit: contain;
 }
-.focused .label {
-  max-width: calc(100% - 120px);
+/* A wide picture on an upright phone is turned to use the whole screen. */
+.call .tile.full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  border-radius: 0;
+  background: black;
+  cursor: default;
+}
+.full .label,
+.over .tile:not(.full) .expand {
+  display: none;
+}
+.full .expand {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: auto;
+}
+@media (orientation: portrait) {
+  .call .tile.full.wide {
+    inset: 50% auto auto 50%;
+    width: 100dvh;
+    height: 100dvw;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .full.wide .expand {
+    top: 12px;
+    right: max(12px, env(safe-area-inset-bottom));
+  }
 }
 .speaking::after {
   content: "";
@@ -752,8 +666,30 @@ footer a:hover {
   }
 }
 .toolbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 15;
   display: grid;
   grid-template-columns: 1fr minmax(0, auto) 1fr;
+}
+.toolbar,
+.call > .controls {
+  transition: opacity 0.25s;
+}
+.idle .toolbar,
+.idle > .controls {
+  opacity: 0;
+}
+.over .toolbar {
+  background: linear-gradient(#000a, #0000);
+  text-shadow: 0 1px 4px #000a;
+}
+.over .toolbar .round,
+.over > .controls {
+  background: #0d1512cc;
+}
+.over .title {
+  color: #dfe8e3;
 }
 .toolbar > :last-child {
   justify-content: end;
@@ -768,21 +704,34 @@ footer a:hover {
   font-size: 17px;
   color: var(--ink);
 }
-.self {
+.dock {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  inset: 8px;
   z-index: 10;
+  display: flex;
+  pointer-events: none;
+  transition: inset 0.25s;
+}
+.over .dock {
+  inset: calc(var(--top) + 6px) 12px calc(var(--bottom) + 6px);
+}
+.over.idle .dock {
+  inset: 14px 12px max(14px, env(safe-area-inset-bottom));
+}
+.self {
+  pointer-events: auto;
   display: flex;
   gap: 6px;
   touch-action: none;
   cursor: grab;
 }
 .self .tile {
-  width: clamp(92px, 15vw, 170px);
+  width: clamp(104px, 11vw, 150px);
   aspect-ratio: 3 / 4;
-  border: 2px solid var(--bg);
-  box-shadow: 0 6px 24px #0009;
+  box-shadow: 0 4px 18px #0009;
+}
+.self .wide {
+  width: clamp(136px, 18vw, 240px);
 }
 .self .label {
   left: 4px;
@@ -795,6 +744,9 @@ footer a:hover {
   font-size: 14px;
   font-weight: 700;
   text-align: center;
+}
+.over .reactions {
+  bottom: calc(var(--bottom) + 12px);
 }
 .reactions {
   position: absolute;
@@ -829,10 +781,15 @@ footer a:hover {
   align-self: center;
   max-width: 100%;
   gap: clamp(2px, 1.6vw, 18px);
-  margin: 10px 0 max(10px, env(safe-area-inset-bottom));
   padding: 10px clamp(6px, 3vw, 24px) 8px;
   border-radius: 28px;
   background: var(--panel);
+}
+.call > .controls {
+  position: absolute;
+  inset: auto 0 max(8px, env(safe-area-inset-bottom));
+  width: fit-content;
+  margin: 0 auto;
 }
 .controls > div {
   display: contents;
@@ -1044,11 +1001,14 @@ footer a:hover {
   background: var(--raised);
 }
 @media (max-height: 580px) {
+  .call {
+    --top: 50px;
+    --bottom: 74px;
+  }
   .toolbar {
-    padding: 4px 0;
+    padding: 4px 12px;
   }
   .controls {
-    margin: 4px 0;
     padding: 4px 16px;
     border-radius: 24px;
   }
@@ -1065,7 +1025,10 @@ footer a:hover {
     max-height: 70dvh;
   }
   .self .tile {
-    width: 92px;
+    width: 84px;
+  }
+  .self .wide {
+    width: 130px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
