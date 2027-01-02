@@ -29,16 +29,17 @@ To try a call on one computer, select **Start call** and open the link in a seco
 
 - A call ends after 60 minutes unless the server sets another limit. Everyone is warned five minutes before.
 - Everyone sends video to everyone else, so quality drops as people join. Large calls are hard work for phones, and turning off a camera helps.
-- Some office and mobile networks block direct connections. Calls on them need a relay, which has a free monthly limit. See **Relay** in [DEVELOPMENT.md](DEVELOPMENT.md).
+- Some office and mobile networks block direct connections. Calls on them need a relay, which has a free monthly limit. See [DEPLOYMENT.md](DEPLOYMENT.md).
 - Many phones cannot run both cameras at once. Open `/test` on the site to check a device.
 
 ## Guides
 
-| File                             | For                                              |
-| -------------------------------- | ------------------------------------------------ |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Developers: how it works, settings, tests, setup |
-| [AGENTS.md](AGENTS.md)           | AI coding agents: rules and where things are     |
-| [PLAN.md](PLAN.md)               | What is done and what is left                    |
+| File                             | For                                             |
+| -------------------------------- | ----------------------------------------------- |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Developers: how it works, settings, tests       |
+| [DEPLOYMENT.md](DEPLOYMENT.md)   | Putting it online, updating it, fixing problems |
+| [AGENTS.md](AGENTS.md)           | AI coding agents: rules and where things are    |
+| [PLAN.md](PLAN.md)               | What is done and what is left                   |
 
 ## Credits
 

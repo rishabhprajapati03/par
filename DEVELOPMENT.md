@@ -1,6 +1,6 @@
 # Developer guide
 
-How Gossip works, and how to change, test and deploy it. To run it, see [README.md](README.md).
+How Gossip works, and how to change and test it. To run it, see [README.md](README.md). To put it online, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Overview
 
@@ -90,11 +90,11 @@ Local use needs none. [.env.example](.env.example) has a template.
 
 Addresses must be exact, such as `https://example.com`, without a path or trailing slash.
 
-**Relay.** Some networks block direct connections. The server then needs a relay from [Metered](https://dashboard.metered.ca), whose free plan carries 20 GB a month. In its dashboard open **TURN Server → Credentials**, create a credential, and choose **Get credential → Show API Key**. On the rooms server only, set `TURN_API_KEY` to that key and `TURN_APP` to the app name, which is the part before `.metered.live`. Do not use the account's **Secret Key**.
+**Relay.** Some networks block direct connections, so the server can offer a relay from Metered. [DEPLOYMENT.md](DEPLOYMENT.md) explains how to get the two values.
 
-The server fetches the relay's addresses and password when someone joins a room, and shares them with approved people. The browser uses the relay only when no direct path works. Media stays encrypted through it. If Metered does not answer, calls work without the relay. The password does not expire: if someone misuses it, delete the credential, create a new one, and update `TURN_API_KEY`.
+The server fetches the relay's addresses and password when someone joins a room, and shares them with approved people. The browser uses the relay only when no direct path works. Media stays encrypted through it. If Metered does not answer, calls work without the relay. The password does not expire, so replace the credential if someone misuses it.
 
-At the start the log says **Relay ready**, **Relay not set up**, or **Relay unavailable** with a reason. A status in the 400s means a wrong app name or key. With both values in a local `.env`, the browser test `connects through the relay alone` runs instead of being skipped. Manual mode has no relay.
+At the start the log says **Relay ready**, **Relay not set up**, or **Relay unavailable** with a reason. With both values in a local `.env`, the browser test `connects through the relay alone` runs instead of being skipped. Manual mode has no relay.
 
 ## Checks
 
@@ -152,29 +152,7 @@ Record the device, browser version and result, without names or media. Keep thes
 
 ## Deploy
 
-Deploy the website and the rooms server **from the same commit**. Each rejects messages it does not know.
-
-1. **Website on Vercel.** Import the repository, choose Node.js 24.x and deploy. Note its production address.
-2. **Rooms server on Render**, or any host with HTTPS and WebSockets. Run **one instance only**, because rooms live in its memory.
-   - Build: `npm ci --include=dev && npm run build`
-   - Start: `npm start`
-   - Variables: `APP_ORIGIN` is the website, `SIGNAL_ORIGIN` is this server's own address, and `BIND_HOST` is `0.0.0.0`
-3. **Connect them.** On Vercel, add `SIGNAL_ORIGIN` with the rooms server's address and deploy again.
-4. **Add the relay.** On Render, set `TURN_APP` and `TURN_API_KEY` as described under **Relay**. Wait for **Relay ready** in the log.
-5. **Check.** Start a call. The link must end in `#` and six characters. Join it from a phone on another network.
-
-Restarting the rooms server ends every call. Vercel preview addresses cannot create rooms, because the server accepts one website only. After changing the site's domain, update `APP_ORIGIN`.
-
-**When a call does not connect**
-
-| On the screen                                              | Likely cause                                                                                                    |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Can’t connect** or **Try another network**               | No direct path, and no working relay. Check the **Relay** line in the log and the usage on Metered              |
-| **Getting things ready**, then **Couldn’t start the call** | The website cannot reach the rooms server. Check that it runs and that `APP_ORIGIN` is the exact address in use |
-| **This call isn’t available**                              | The room is gone, often after a restart, or the two parts run different commits                                 |
-| A very long link                                           | `SIGNAL_ORIGIN` is missing on Vercel, or this is a preview address                                              |
-
-The server trusts the forwarded headers of the proxy in front of it. That proxy must overwrite `X-Forwarded-Proto`, add the real client address last in `X-Forwarded-For`, and be the only way in.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for setup, updates and fixing calls that do not connect. Two limits shape the code: the website and the rooms server must run the same commit, because each rejects messages it does not know, and Vercel preview addresses cannot create rooms, because the server accepts one website only.
 
 ## Privacy and security
 

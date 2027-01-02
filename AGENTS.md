@@ -20,7 +20,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 Browser video calls for up to ten people. Next.js 16, React 19, strict TypeScript, Tailwind 4, Zod, `ws`. Media and chat go directly between browsers over WebRTC, or through Metered's relay when a network blocks that. `server.ts` only introduces people and keeps rooms in memory.
 
-Read [DEVELOPMENT.md](DEVELOPMENT.md) before changing signaling, media or quality. It has the file map, call flow, settings and test commands. [PLAN.md](PLAN.md) lists decisions and open work.
+Read [DEVELOPMENT.md](DEVELOPMENT.md) before changing signaling, media or quality. It has the file map, call flow, settings and test commands. [DEPLOYMENT.md](DEPLOYMENT.md) covers hosting. [PLAN.md](PLAN.md) lists decisions and open work.
 
 ## Commands
 
