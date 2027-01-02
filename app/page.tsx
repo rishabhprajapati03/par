@@ -11,6 +11,7 @@ import {
   Video,
 } from "lucide-react";
 import { Logo } from "@/components/Header";
+import { Install } from "@/components/Install";
 import { JoinCode } from "@/components/JoinCode";
 import { maxPeople } from "@/lib/protocol";
 import { signalingOrigin } from "@/lib/config";
@@ -51,8 +52,9 @@ export default function Home() {
   const group = !!signalingOrigin();
   return (
     <div className="home">
-      <header className="shell py-6">
+      <header className="shell flex h-21 items-center justify-between">
         <Logo />
+        <Install />
       </header>
       <main className="shell">
         <div className="hero">

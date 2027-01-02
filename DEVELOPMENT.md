@@ -34,6 +34,8 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 | `lib/manual.ts`, `lib/exchange.ts` | Manual mode, and its link and reply code format                                   |
 | `components/Room.tsx`              | The `/call` page: name form, waiting, ended                                       |
 | `components/Call.tsx`              | The call screen. Its parts are in `Tile`, `Sheets`, `Status`, `Chat`, `Invite`    |
+| `app/manifest.ts`, `lib/brand.ts`  | The installed app: name, colors and icons. The icons are in `public/`             |
+| `components/Install.tsx`           | The **Install app** button, and the steps for iPhones                             |
 | `lib/layout.ts`                    | Where every window goes: grid, enlarged window, and how much of a picture to crop |
 | `components/Preview.tsx`           | Video element, own preview, device buttons and messages                           |
 | `components/hooks.ts`, `Pip.ts`    | Device ownership, screen lock, speaker detection, small window                    |
@@ -53,6 +55,8 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 **Coming back.** The server holds a place for two minutes for a guest and ten for the host, because phones pause background pages. A room that nobody claims lasts 30 seconds. `lib/rejoin.ts` keeps the room code, role key, session, name and device choices in the tab's session storage. Leaving, being removed or a closed room clears it. Closing a page looks the same as refreshing it, so the server waits instead of removing the person at once.
 
 **Free hosting.** Every page requests `/wake`, which starts a sleeping server, and repeats it every five minutes while the page is visible or a call page is open. Open rooms also send a message every four minutes. A browser waits up to two minutes for the server to start.
+
+**Installed app.** The site can be installed, and then opens from an icon without the browser's bars. It is the same site, so an update needs no new installation. There is no service worker, so it does not open offline. `Install.tsx` runs on every page, because the browser offers installation only once per page load and the person may open the home page later. iPhones make no such offer, so the button shows the steps instead. Android can open call links in the app. iPhones open them in the browser, so people paste the link or code into the app. Closing the app is like closing a tab: the person cannot return to the same place.
 
 **Late permission results.** A person can leave while the browser is still asking for the camera. `lib/media.ts` numbers each attempt and stops any track that arrives for an old one.
 
@@ -209,6 +213,7 @@ Simulated cameras cannot show how a phone behaves. Before a release, try an iPho
 - Sound, dragging the small view, and that the screen stays awake
 - Denied permission, and a call of at least ten minutes to check heat
 - Groups of three, five and ten people
+- The installed app: its icon and name, a call from the icon, switching apps, Back on Android, and a call link tapped in another app
 
 Record the device, browser version and result, without names or media. Keep these results separate from the simulated ones.
 

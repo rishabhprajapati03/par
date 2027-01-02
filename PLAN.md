@@ -36,9 +36,11 @@ The owner confirmed on 2026-12-30 that the deployed site worked, including video
 - [ ] Confirm the relay: the usage on Metered goes above zero. On 2027-01-02 it was still zero, so every real call so far connected directly. Automated tests used a local relay only (owner)
 - [x] Confirm that the original project may be reused (owner, 2027-01-02)
 - [ ] Find its license text and add any notice it requires. This repository has none yet (owner)
-- [ ] Later: change the site address to match the Gossip name, then update `APP_ORIGIN` on Render (owner)
+- [ ] Later: change the site address to match the Gossip name, then update `APP_ORIGIN` on Render (owner). Installed apps keep the old address, so do this before people install phase 16
 
 ## v2
+
+**Next: check phase 16 on real phones, then phase 17.** Phase 15a is built and on `dev` since `12c14fe`. The owner still has to put it on `v1` and check it on real phones.
 
 **Goal:** smoother calls with three or more people, fewer dropped calls, and an app that feels installed. Free services only, with no accounts and no database.
 
@@ -61,9 +63,10 @@ Reported by the owner on 2027-01-02. They come before everything else, and go to
 
 Gossip opens from an icon, without the browser's bars.
 
-- [ ] Add the app's name, colors and icons for Android, iPhone and computers
-- [ ] Offer **Install app** on the home page where the browser supports it, and short steps on iPhone
-- [ ] Keep calls, rejoining and links working in the installed app
+- [x] Add the app's name, colors and icons for Android, iPhone and computers
+- [x] Offer **Install app** on the home page where the browser supports it, and short steps on iPhone
+- [x] Keep calls, rejoining and links working in the installed app, tested in an app window on a computer
+- [ ] Install it and make a call on an Android phone and an iPhone (owner)
 
 Done when it installs on an Android phone and an iPhone, and a call works from the icon.
 
@@ -75,15 +78,12 @@ Done when it installs on an Android phone and an iPhone, and a call works from t
 - [ ] Stop sending video that is hidden behind a full-screen window
 - [ ] Measure on real phones with three, five and ten people
 
-### Phase 18. Calls survive a server restart
+### Phase 18. Keep the server awake (done, the rest skipped)
 
-Today a restart ends every call, although video and sound do not need the server.
+- [x] Every open page sends a request when it opens and every five minutes while it is visible. A call page also does so in the background
+- [x] Everyone in a call or waiting for one sends a message every four minutes
 
-- [ ] Keep connected people talking when the server loses the call
-- [ ] Say plainly that nobody new can join, and let the host start a new link
-- [ ] Recover by itself from a short network loss, as now
-
-Done when the rooms server restarts during a call and the people in it notice no break in sound.
+The owner decided on 2027-01-02 to skip surviving a restart. Requests prevent sleep, but not a restart: a deployment, a crash or Render's own maintenance still ends every call. So deploy only while nobody is in a call. Take this up again if calls end for everyone at once.
 
 ### Phase 19. Devices and a faster start
 

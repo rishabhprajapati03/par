@@ -166,7 +166,14 @@ async function compileRoutes() {
     origin,
     "x-forwarded-proto": url.protocol.slice(0, -1),
   };
-  for (const path of ["/", "/test", "/call", "/api/rooms", "/api/leave"])
+  for (const path of [
+    "/",
+    "/test",
+    "/call",
+    "/manifest.webmanifest",
+    "/api/rooms",
+    "/api/leave",
+  ])
     await new Promise<void>((resolve, reject) => {
       get({ hostname, port, path, headers }, (res) => {
         res.resume().on("end", resolve);
