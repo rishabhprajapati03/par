@@ -30,31 +30,107 @@ The owner confirmed on 2026-12-30 that the deployed site worked, including video
 | v1      | `v1`                        | Everything under **Done**. The version for the live site. Fixes only |
 | v2      | `dev`, then `qa` and `main` | The improved version. New features go here                           |
 
-## Left
+## Left for v1
 
-### 1. Confirm the relay
-
-- [ ] A call that uses the relay: the usage on Metered goes above zero. On 2027-01-02 it was still zero, so every real call so far connected directly. Automated tests used a local relay only
-
-### 2. Put v1 live
-
-- [x] Bring the `v1` branch up to date with `dev` (owner)
-- [x] Deploy both Vercel and Render from `v1` (owner, 2027-01-02)
-
-### 3. Phase 9: ready for the public
-
+- [x] Deploy Vercel and Render from `v1` (owner, 2027-01-02)
+- [ ] Confirm the relay: the usage on Metered goes above zero. On 2027-01-02 it was still zero, so every real call so far connected directly. Automated tests used a local relay only (owner)
 - [x] Confirm that the original project may be reused (owner, 2027-01-02)
 - [ ] Find its license text and add any notice it requires. This repository has none yet (owner)
-- [ ] Change the site address on Vercel to match the Gossip name, or connect a domain, then update `APP_ORIGIN` on Render (owner)
+- [ ] Later: change the site address to match the Gossip name, then update `APP_ORIGIN` on Render (owner)
 
-### Ideas for v2
+## v2
 
-Nothing here is decided yet.
+**Goal:** smoother calls with three or more people, fewer dropped calls, and an app that feels installed. Free services only, with no accounts and no database.
 
-- Install on the home screen, so that it opens like an app
-- Background blur
-- Ringing or notifications. The largest job, because there are no accounts or contacts
-- Paid media server. Lowest priority, since at most about 20 people use the app and each call is limited to ten.
+The phases are in order. Each one can go live without the next.
+
+### Phase 16. Install on the home screen
+
+Gossip opens from an icon, without the browser's bars.
+
+- [ ] Add the app's name, colors and icons for Android, iPhone and computers
+- [ ] Offer **Install app** on the home page where the browser supports it, and short steps on iPhone
+- [ ] Keep calls, rejoining and links working in the installed app
+
+Done when it installs on an Android phone and an iPhone, and a call works from the icon.
+
+### Phase 17. Smoother group calls
+
+Today everyone sends full-size video even to people who show it in a small window. This wastes upload and battery.
+
+- [ ] Tell each person how large their video is shown, and send only that size
+- [ ] Stop sending video that is hidden behind a full-screen window
+- [ ] Give the enlarged person and shared screens the room this saves
+- [ ] Measure upload and smoothness with three, five and ten people, before and after
+
+Done when a call with five people uses clearly less upload, and an enlarged video becomes sharp within about two seconds.
+
+### Phase 18. Calls survive a server restart
+
+Today a restart ends every call, although video and sound do not need the server.
+
+- [ ] Keep connected people talking when the server loses the call
+- [ ] Say plainly that nobody new can join, and let the host start a new link
+- [ ] Recover by itself from a short network loss, as now
+
+Done when the rooms server restarts during a call and the people in it notice no break in sound.
+
+### Phase 19. Devices and a faster start
+
+- [ ] Choose the microphone, and the speaker where the browser allows it
+- [ ] Switch by itself when earphones are connected or removed
+- [ ] Show that the microphone hears you before joining
+- [ ] Remember the name and device choices on this device, with a way to forget them
+
+Done when a second call needs one tap, and earphones work without leaving the call.
+
+### Phase 20. Host controls
+
+- [ ] Lock the call, so that nobody else can ask to join
+- [ ] Mute someone. They can turn their own microphone on again
+- [ ] Show a notification when someone waits while the host uses another tab, if the host allows it
+
+Done when a host can run a call with ten people without interruptions.
+
+### Phase 21. Photos and files in chat
+
+Sent directly between people, like chat text. They are never stored on a server and disappear after the call.
+
+- [ ] Send photos and files up to a set size, with progress and **Cancel**
+- [ ] Show photos in the chat, and other files as a download
+- [ ] Keep voice and video smooth while a file is sent
+
+### Phase 22. Background blur
+
+Off by default. It runs on the person's own device, so older phones may get hot or slow.
+
+- [ ] Try it on real phones first, and stop here if it is not smooth
+- [ ] Add **Blur background** for the front camera
+- [ ] Turn it off by itself when the device struggles
+
+### Phase 23. Release v2
+
+- [ ] Run every automated check, and test on an iPhone, an Android phone and a laptop
+- [ ] Update the guides, and create the `v2` branch from `main`
+- [ ] Switch Vercel and Render to `v2`, as described in [DEPLOYMENT.md](DEPLOYMENT.md) (owner)
+
+### Trying v2 before the release
+
+Real phones need a test site: a second Vercel project and a second Render service, both deploying `dev`. Render gives 750 free hours a month **for all services together**, and stops them all when those run out, including the live one. One service that never sleeps uses up to 744. So let the test server sleep, and delete it after the release.
+
+### Not in v2
+
+- **Ringing like a phone.** It needs saved contacts and a database, and on iPhone the installed app. Decide after phase 16.
+- **Paid media server.** The only way to go well beyond ten people.
+- **Recording.** Calls stay private.
+
+### Questions for the owner
+
+| Question                                                                 | Suggested answer                            |
+| ------------------------------------------------------------------------ | ------------------------------------------- |
+| Remember the name on a person's device? Today nothing stays after a call | Yes, on that device only, and easy to clear |
+| May the host mute others?                                                | Yes, but never turn a microphone on         |
+| Largest file in chat                                                     | 25 MB                                       |
 
 ## Decisions
 
@@ -71,5 +147,5 @@ Nothing here is decided yet.
 ## How we work
 
 - Finish and check one item before starting the next, then update this file.
-- Add new work here before building it.
+- Add new work here before building it. Build v2 on `dev`. Fix v1 on `v1`, then merge the fix into `dev`.
 - The owner decides when to commit, pushes, and changes hosting settings.
