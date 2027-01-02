@@ -101,6 +101,16 @@ test("one link and reply connect two browsers without any shared server", async 
   await expect(
     guest.getByRole("button", { name: "Chat, 1 new" }),
   ).toBeVisible();
+  // Files need no server either.
+  await page.getByLabel("Files").setInputFiles({
+    name: "plan.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Lunch"),
+  });
+  await expect(page.locator(".messages .own").last()).toContainText("1 KB");
+  await guest.getByRole("button", { name: "Chat, 2 new" }).click();
+  await expect(guest.getByLabel("Save plan.txt")).toBeVisible();
+  await guest.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await camera(page, "Back", true).click();
   await expect(guest.locator("video")).toHaveCount(3);

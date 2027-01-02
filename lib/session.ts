@@ -9,6 +9,8 @@ import type {
 import { serverMessage } from "./protocol";
 import { Peer } from "./peer";
 import { rate } from "./quality";
+import { cleanName, isPhoto, problem } from "./files";
+import type { Files } from "./files";
 import { rejoin } from "./rejoin";
 import type { Rejoin } from "./rejoin";
 export function parseInvite(value: string, manual = false) {
@@ -35,6 +37,27 @@ const startLimit = 120000;
 const hostLimit = 600000;
 const guestLimit = 120000;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+// Received files are kept in memory, which phones have little of.
+const memory = 100 * 1024 * 1024;
+export type Shared = {
+  name: string;
+  size: number;
+  photo: boolean;
+  // From 0 to 1.
+  progress: number;
+  state: "moving" | "done" | "failed" | "stopped";
+  url?: string;
+  // The people who did not get it.
+  missed: string[];
+  cancel: () => void;
+};
+type Message = {
+  id: number;
+  name: string;
+  text: string;
+  own: boolean;
+  file?: Shared;
+};
 type Participant = {
   peer: Peer;
   name: string;
@@ -49,7 +72,7 @@ export class Session {
   hand = false;
   reactions: { id: number; name: string; emoji: Emoji }[] = [];
   // Kept in memory only. People who join later do not see earlier messages.
-  messages: { id: number; name: string; text: string; own: boolean }[] = [];
+  messages: Message[] = [];
   remote: Tracks = {};
   status = "";
   reason = "";
@@ -156,11 +179,122 @@ export class Session {
     this.show("You", emoji);
   }
 
-  protected hear(name: string, text: string, own = false) {
+  protected hear(name: string, text: string, own = false, file?: Shared) {
     const id = (this.messages.at(-1)?.id ?? 0) + 1;
-    this.messages = [...this.messages.slice(-199), { id, name, text, own }];
+    for (const old of this.messages.slice(0, -199)) this.discard(old);
+    this.messages = [
+      ...this.messages.slice(-199),
+      { id, name, text, own, file },
+    ];
     this.change();
   }
+
+  private discard({ file }: Message) {
+    if (!file) return;
+    file.cancel();
+    if (file.url) URL.revokeObjectURL(file.url);
+    file.url = undefined;
+  }
+
+  // Drawing every step would slow the call down.
+  private advance(file: Shared, progress: number) {
+    if (progress < 1 && progress - file.progress < 0.02) return;
+    file.progress = progress;
+    this.change();
+  }
+
+  // Sends a file to everyone who is connected. Returns what is wrong with it.
+  offer(file: File): string | undefined {
+    const wrong = problem(file);
+    if (wrong) return wrong;
+    const people = this.callers.filter(([, p]) => p.status === "Connected");
+    if (!people.length) return "Nobody is connected yet.";
+    const name = cleanName(file.name);
+    const photo = isPhoto(file.type);
+    const sent = people.map(() => 0);
+    let left = people.length;
+    const shared: Shared = {
+      name,
+      size: file.size,
+      photo,
+      progress: 0,
+      state: "moving",
+      url: photo ? URL.createObjectURL(file) : undefined,
+      missed: [],
+      cancel: () => {
+        if (shared.state !== "moving") return;
+        shared.state = "stopped";
+        for (const cancel of cancels) cancel();
+        this.change();
+      },
+    };
+    const over = (who: string, arrived: boolean) => {
+      left--;
+      if (shared.state !== "moving") return;
+      if (!arrived) shared.missed.push(who);
+      if (left) return;
+      shared.state = shared.missed.length < people.length ? "done" : "failed";
+      this.change();
+    };
+    this.hear("You", photo ? "Photo" : name, true, shared);
+    const cancels = people.map(([, { peer, name: who }], i) => {
+      if (!peer.files) {
+        over(who, false);
+        return () => {};
+      }
+      return peer.files.send(
+        file,
+        { name, size: file.size, mime: file.type.slice(0, 100) },
+        (bytes) => {
+          sent[i] = bytes;
+          const all = sent.reduce((sum, n) => sum + n, 0);
+          this.advance(shared, all / (file.size * people.length));
+        },
+        (arrived) => over(who, arrived),
+      );
+    });
+  }
+
+  protected take: (from: string) => Files["arrived"] =
+    (from) => (offer, stop) => {
+      const held = this.messages.reduce(
+        (sum, { own, file }) =>
+          !own && file && ["moving", "done"].includes(file.state)
+            ? sum + file.size
+            : sum,
+        0,
+      );
+      const fits = held + offer.size <= memory;
+      const photo = isPhoto(offer.mime);
+      const shared: Shared = {
+        name: cleanName(offer.name),
+        size: offer.size,
+        photo,
+        progress: 0,
+        state: fits ? "moving" : "failed",
+        missed: [],
+        cancel: () => {
+          if (shared.state !== "moving") return;
+          shared.state = "stopped";
+          stop();
+          this.change();
+        },
+      };
+      this.hear(from, photo ? "Photo" : shared.name, false, shared);
+      if (!fits) return;
+      return {
+        progress: (bytes) => this.advance(shared, bytes / offer.size),
+        done: (file) => {
+          shared.state = "done";
+          shared.url = URL.createObjectURL(file);
+          this.change();
+        },
+        failed: () => {
+          shared.state = "failed";
+          this.change();
+        },
+      };
+    };
 
   protected deliver(text: string) {
     for (const { peer } of this.participants.values()) peer.say(text);
@@ -443,6 +577,7 @@ export class Session {
         };
         participant.peer.hand = this.hand;
         participant.peer.heard = (text) => this.hear(m.name, text);
+        participant.peer.arrived = this.take(m.name);
         this.participants.set(m.epoch, participant);
         this.peer ??= participant.peer;
         this.status = "Connecting";
@@ -484,5 +619,8 @@ export class Session {
     this.remote = {};
     if (!this.participants.size) this.peer?.close();
     this.resetPeers();
+    // Nothing stays after the call.
+    for (const message of this.messages) this.discard(message);
+    this.messages = [];
   }
 }

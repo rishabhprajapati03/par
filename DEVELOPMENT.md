@@ -38,6 +38,7 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 | `app/manifest.ts`, `lib/brand.ts`  | The installed app: name, colors and icons. The icons are in `public/`             |
 | `components/Install.tsx`           | The **Install app** button, and the steps for iPhones                             |
 | `components/SoundChoice.tsx`       | Microphone and speaker choice, and the check before a call                        |
+| `lib/files.ts`                     | Sends and receives files in chat, and sets their pace                             |
 | `lib/layout.ts`                    | Where every window goes: grid, enlarged window, and how much of a picture to crop |
 | `components/Preview.tsx`           | Video element, own preview, device buttons and messages                           |
 | `components/hooks.ts`, `Pip.ts`    | Device ownership, screen lock, speaker detection, small window                    |
@@ -52,7 +53,7 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 5. **Stay connected.** A failed connection restarts ICE a few times. If it still fails, that person shows as **Can’t connect** and the call goes on.
 6. **End.** The room closes when the host ends it, stays away too long, or time runs out. Guests leaving does not close it.
 
-**Media order.** Every connection has four slots in a fixed order: front camera, back camera, microphone, screen. A data channel for chat follows. Turning a device on or off swaps the track in its slot without a new negotiation. Both sides rely on this order.
+**Media order.** Every connection has four slots in a fixed order: front camera, back camera, microphone, screen. Data channels for chat and for files follow. Turning a device on or off swaps the track in its slot without a new negotiation. Both sides rely on this order.
 
 **Coming back.** The server holds a place for two minutes for a guest and ten for the host, because phones pause background pages. A room that nobody claims lasts 30 seconds. `lib/rejoin.ts` keeps the room code, role key, session, name and device choices in the tab's session storage. Leaving, being removed or a closed room clears it. Closing a page looks the same as refreshing it, so the server waits instead of removing the person at once.
 
@@ -61,6 +62,8 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 **Installed app.** The site can be installed, and then opens from an icon without the browser's bars. It is the same site, so an update needs no new installation. It does not open offline: the only service worker, `public/sw.js`, shows notifications and keeps no pages. `Install.tsx` runs on every page, because the browser offers installation only once per page load and the person may open the home page later. iPhones make no such offer, so the button shows the steps instead. Android can open call links in the app. iPhones open them in the browser, so people paste the link or code into the app. Closing the app is like closing a tab: the person cannot return to the same place.
 
 **Host controls.** In the people list the host can lock the call, mute someone or remove them. The server checks that the request comes from the host. While a call is locked, people who were already let in can still return. Muting asks the guest’s browser to turn the microphone off, and only the guest can turn it on again. If the host allows notifications, one appears when someone asks to join while the host uses another tab. It contains no name. iPhones pause pages in the background, so they do not offer this.
+
+**Files.** People can send photos and files up to 25 MB (`maxFile` in `lib/protocol.ts`) in the chat. Each person gets their own copy on a data channel next to the chat, one file at a time, so a file to nine people uses nine times the upload. The sender slows down when the delay or loss of a connection grows, because the browser does not put voice first by itself. Either side can cancel. A browser keeps at most 100 MB of received files, in memory only, until the call ends. Photos appear in the chat. Everything else is only offered as a download, because it could contain code.
 
 **Late permission results.** A person can leave while the browser is still asking for the camera. `lib/media.ts` numbers each attempt and stops any track that arrives for an old one.
 
@@ -217,6 +220,7 @@ Simulated cameras cannot show how a phone behaves. Before a release, try an iPho
 - One camera, then both, then **Flip**, in portrait and landscape
 - Switching apps for two minutes, refreshing, and **Small window**
 - As the host on Android: the notification while using another app
+- Sending a photo and a file of about 20 MB while talking, and saving them on the other phone
 - Connecting and removing wired and wireless earphones during a call
 - Sound, dragging the small view, and that the screen stays awake
 - Denied permission, and a call of at least ten minutes to check heat
@@ -231,7 +235,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for setup, updates and fixing calls that do n
 
 ## Privacy and security
 
-- **What the server sees:** names, codes, keys, network addresses and connection setup messages. It keeps them in memory only. It never receives media or chat.
+- **What the server sees:** names, codes, keys, network addresses and connection setup messages. It keeps them in memory only. It never receives media, chat or files.
 - **What the relay sees:** the network addresses of people who need it, and how much they send. Media and chat pass through encrypted.
 - **What a browser keeps:** the rejoin entry in session storage. Anyone using the same open tab could return to the call. The name, microphone and speaker stay in local storage until the person selects **Forget them**.
 - **Do not log** setup messages (SDP and ICE), links, names, keys or `Authorization` headers, in the app or in a proxy.

@@ -108,9 +108,10 @@ Done when a host can run a call with ten people without interruptions.
 
 Sent directly between people, like chat text. They are never stored on a server and disappear after the call.
 
-- [ ] Send photos and files up to a set size, with progress and **Cancel**
-- [ ] Show photos in the chat, and other files as a download
-- [ ] Keep voice and video smooth while a file is sent
+- [x] Send photos and files up to a set size, with progress and **Cancel**
+- [x] Show photos in the chat, and other files as a download
+- [x] Slow files down when the connection gets crowded, so that voice and video stay smooth
+- [ ] Send a photo and a large file during a call on real phones (owner)
 
 ### Phase 22. Background blur
 

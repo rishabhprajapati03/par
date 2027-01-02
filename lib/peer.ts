@@ -1,3 +1,4 @@
+import { Files } from "./files";
 import type { Capture, Slot, Tracks } from "./media";
 import { chat, unseen } from "./protocol";
 import type { Shown, Signal } from "./protocol";
@@ -44,6 +45,10 @@ export class Peer {
     mic: false,
   };
   private channel?: RTCDataChannel;
+  // Missing until the connection has a place for it.
+  files?: Files;
+  // Someone sends a file.
+  arrived: Files["arrived"] = () => undefined;
   private received = { count: 0, until: 0 };
   private retries = 0;
   private manual = false;
@@ -72,6 +77,7 @@ export class Peer {
       // Manual exchange completed before attaching local media. Keep the
       // negotiated media sections and allow ICE to recover transient loss.
       this.manual = true;
+      this.share();
       this.connection();
       return;
     }
@@ -115,8 +121,17 @@ export class Peer {
     return !!this.active.hand;
   }
 
+  private share() {
+    this.files = new Files(
+      this.pc.createDataChannel("files", { negotiated: true, id: 1 }),
+      this.monitor.pace,
+    );
+    this.files.arrived = (offer, stop) => this.arrived(offer, stop);
+  }
+
   private listen() {
     if (this.channel) return;
+    this.share();
     this.channel = this.pc.createDataChannel("chat", {
       negotiated: true,
       id: 0,
@@ -307,6 +322,7 @@ export class Peer {
       this.pc.ontrack =
         null;
     if (this.channel) this.channel.onmessage = null;
+    this.files?.close();
     this.pc.getReceivers().forEach((r) => r.track.stop());
     this.pc.close();
   }

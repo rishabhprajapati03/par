@@ -11,6 +11,7 @@ export default defineConfig({
         "**/install.spec.ts",
         "**/devices.spec.ts",
         "**/host.spec.ts",
+        "**/files.spec.ts",
       ],
     },
   ],

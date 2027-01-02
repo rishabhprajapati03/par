@@ -231,6 +231,7 @@ export class ManualSession extends Session {
       () => this.end("You lost your connection. Start a new call."),
       pc,
     );
+    this.peer.arrived = this.take(this.other);
     this.change();
   }
 

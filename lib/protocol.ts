@@ -33,6 +33,23 @@ export const chat = z.strictObject({
   type: z.literal("chat"),
   text: z.string().trim().min(1).max(500),
 });
+// Files travel between browsers too, on a channel of their own. After "file"
+// come its bytes, and then the other person confirms them.
+export const maxFile = 25 * 1024 * 1024;
+const file = { id: z.number().int().positive() };
+export const fileMessage = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("file"),
+    ...file,
+    name: z.string().min(1).max(200),
+    mime: z.string().max(100),
+    size: z.number().int().positive().max(maxFile),
+  }),
+  // "stop" comes from the person who receives it, and "cancel" answers it or
+  // comes from the sender.
+  z.strictObject({ type: z.enum(["got", "stop", "cancel"]), ...file }),
+]);
+export type FileMessage = z.infer<typeof fileMessage>;
 const lock = z.strictObject({ type: z.literal("lock"), locked: z.boolean() });
 const signals = [
   z.strictObject({ type: z.literal("description"), ...base, description }),

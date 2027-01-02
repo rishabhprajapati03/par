@@ -1,3 +1,4 @@
+import { Pace } from "./files";
 import type { Quality } from "./media";
 import { unseen } from "./protocol";
 import type { Shown } from "./protocol";
@@ -91,6 +92,8 @@ export function voiceLimits(connections: number, available = Infinity) {
 // Which video each place in a connection carries. The third one is the voice.
 const places = ["front", "rear", undefined, "screen"] as const;
 export class Monitor {
+  // Files give way when this connection gets crowded.
+  pace = new Pace();
   private previous?: { lost: number; packets: number };
   private size = 1080;
   private applied = new WeakMap<RTCRtpSender, string>();
@@ -138,6 +141,7 @@ export class Monitor {
       );
     }
     this.previous = now;
+    this.pace.update(metrics, connections);
     const all = pc.getTransceivers();
     const screen = all[3]?.sender;
     const live = all.filter((t) => t.sender.track);
