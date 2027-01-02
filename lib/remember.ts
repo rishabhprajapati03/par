@@ -5,6 +5,7 @@ const entry = z.strictObject({
   name: z.string().min(1).max(40).optional(),
   microphone: z.string().max(200).optional(),
   speaker: z.string().max(200).optional(),
+  blur: z.boolean().optional(),
 });
 type Remembered = z.infer<typeof entry>;
 const slot = "gossip-me";

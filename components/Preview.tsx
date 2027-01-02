@@ -146,7 +146,7 @@ export function Lens({ media }: { media: Capture }) {
         {active.map((s, i) => (
           <div className="tile" key={i}>
             <Feed
-              track={media.tracks[s]!}
+              track={media.sent(s) ?? media.tracks[s]!}
               mirror={s === "front"}
               hold={media.flipping}
             />
@@ -160,7 +160,8 @@ export function Lens({ media }: { media: Capture }) {
       <p role="status">
         {media.busy
           ? "Allow your camera and microphone to continue."
-          : media.message || "Your camera is off."}
+          : // With a microphone, the message has its own place.
+            (!media.tracks.mic && media.message) || "Your camera is off."}
       </p>
       {!media.busy && !media.tracks.mic && (
         <button

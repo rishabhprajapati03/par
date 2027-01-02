@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { UserRound } from "lucide-react";
+import { canBlur } from "@/lib/blur";
 import type { Capture } from "@/lib/media";
 import { remember } from "@/lib/remember";
 
@@ -62,6 +64,31 @@ export function SoundChoice({ media }: { media: Capture }) {
         />
       )}
     </>
+  );
+}
+
+export function BlurChoice({
+  media,
+  className,
+}: {
+  media: Capture;
+  className?: string;
+}) {
+  // The back camera shows what the person wants others to see.
+  if (!media.tracks.front || !canBlur()) return null;
+  const { blur } = media;
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-pressed={blur}
+      onClick={() => {
+        media.setBlur(!blur);
+        remember.save({ blur: !blur });
+      }}
+    >
+      <UserRound /> {blur ? "Turn off blur" : "Blur background"}
+    </button>
   );
 }
 

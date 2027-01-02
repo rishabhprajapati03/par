@@ -107,7 +107,7 @@ export class Peer {
     // The first offer allocates front, rear, microphone and screen, then chat.
     if (!polite) {
       for (const slot of slots)
-        pc.addTransceiver(media.tracks[slot] ?? kind(slot), {
+        pc.addTransceiver(media.sent(slot) ?? kind(slot), {
           direction: "sendrecv",
         });
       this.listen();
@@ -231,7 +231,7 @@ export class Peer {
     )
       throw Error("Unexpected tracks");
     for (const [i, t] of ts.entries()) {
-      const track = this.media.tracks[slots[i]] ?? null;
+      const track = this.media.sent(slots[i]) ?? null;
       if (t.direction !== "sendrecv") t.direction = "sendrecv";
       if (t.sender.track !== track) await t.sender.replaceTrack(track);
     }

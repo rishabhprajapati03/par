@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { canBlur } from "@/lib/blur";
 import { ManualSession } from "@/lib/manual";
 import { rejoin } from "@/lib/rejoin";
 import { remember } from "@/lib/remember";
@@ -10,7 +11,7 @@ import { Exchange } from "./Exchange";
 import { Header } from "./Header";
 import { useCapture } from "./hooks";
 import { Inputs, Lens, Notice } from "./Preview";
-import { MicCheck, SoundChoice } from "./SoundChoice";
+import { BlurChoice, MicCheck, SoundChoice } from "./Choices";
 
 export default function Room({
   signalOrigin,
@@ -38,9 +39,10 @@ export default function Room({
   const asked = useRef(false);
   const { mic, front, rear, screen } = media.tracks;
   const peer = s.peer;
+  const sent = media.sent("front");
   useEffect(() => {
     for (const [, caller] of s.callers) caller.peer.sync();
-  }, [s, peer, front, rear, screen, mic, mic?.enabled, media.quality]);
+  }, [s, peer, sent, rear, screen, mic, mic?.enabled, media.quality]);
   const joined = s.phase === "waiting" || s.phase === "call";
   useEffect(() => {
     // Closing the page also stops every device, which is not a choice to keep.
@@ -63,6 +65,7 @@ export default function Room({
         const me = remember.load();
         media.microphone = me.microphone ?? "";
         media.speaker = me.speaker ?? "";
+        media.blur = !!me.blur && canBlur();
         setName(me.name ?? "");
         know(!!Object.keys(me).length);
         if (back) {
@@ -263,6 +266,7 @@ export default function Room({
                 </p>
                 <MicCheck media={media} />
                 <SoundChoice media={media} />
+                <BlurChoice media={media} className="btn alt" />
                 {known && (
                   <p className="sub">
                     Your name and choices are saved on this device.{" "}

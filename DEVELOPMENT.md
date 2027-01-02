@@ -17,32 +17,33 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 
 ## Where things are
 
-| Path                               | Purpose                                                                           |
-| ---------------------------------- | --------------------------------------------------------------------------------- |
-| `server.ts`                        | Rooms server: serves Next.js, `/signal`, `/wake`, origin checks, limits           |
-| `proxy.ts`                         | Content security policy with a new nonce for each page                            |
-| `app/`                             | Pages (`/`, `/call`, `/test`), `api/rooms`, `api/leave`, all styles               |
-| `lib/config.ts`                    | Reads the server addresses and STUN setting                                       |
-| `lib/protocol.ts`                  | Every signaling message, validated with Zod. Also `maxPeople`                     |
-| `lib/rooms.ts`                     | Rooms in memory: approval, pairs, grace periods, expiry                           |
-| `lib/relay.ts`                     | Asks Metered for access to the relay                                              |
-| `lib/session.ts`                   | The browser's side of a call: connect, reconnect, people, chat, reactions         |
-| `lib/peer.ts`                      | One WebRTC connection to one person                                               |
-| `lib/media.ts`                     | Cameras, microphone and screen sharing on this device                             |
-| `lib/quality.ts`                   | Bitrate and size limits for video, screens and voice                              |
-| `lib/rejoin.ts`                    | The entry that lets a refreshed tab return to its call                            |
-| `lib/remember.ts`                  | The name, microphone and speaker that this device remembers                       |
-| `lib/manual.ts`, `lib/exchange.ts` | Manual mode, and its link and reply code format                                   |
-| `components/Room.tsx`              | The `/call` page: name form, waiting, ended                                       |
-| `components/Call.tsx`              | The call screen. Its parts are in `Tile`, `Sheets`, `Status`, `Chat`, `Invite`    |
-| `app/manifest.ts`, `lib/brand.ts`  | The installed app: name, colors and icons. The icons are in `public/`             |
-| `components/Install.tsx`           | The **Install app** button, and the steps for iPhones                             |
-| `components/SoundChoice.tsx`       | Microphone and speaker choice, and the check before a call                        |
-| `lib/files.ts`                     | Sends and receives files in chat, and sets their pace                             |
-| `lib/layout.ts`                    | Where every window goes: grid, enlarged window, and how much of a picture to crop |
-| `components/Preview.tsx`           | Video element, own preview, device buttons and messages                           |
-| `components/hooks.ts`, `Pip.ts`    | Device ownership, screen lock, speaker detection, small window                    |
-| `tests/`                           | `unit`, `integration` (against a running server) and `e2e` (browser)              |
+| Path                                             | Purpose                                                                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `server.ts`                                      | Rooms server: serves Next.js, `/signal`, `/wake`, origin checks, limits           |
+| `proxy.ts`                                       | Content security policy with a new nonce for each page                            |
+| `app/`                                           | Pages (`/`, `/call`, `/test`), `api/rooms`, `api/leave`, all styles               |
+| `lib/config.ts`                                  | Reads the server addresses and STUN setting                                       |
+| `lib/protocol.ts`                                | Every signaling message, validated with Zod. Also `maxPeople`                     |
+| `lib/rooms.ts`                                   | Rooms in memory: approval, pairs, grace periods, expiry                           |
+| `lib/relay.ts`                                   | Asks Metered for access to the relay                                              |
+| `lib/session.ts`                                 | The browser's side of a call: connect, reconnect, people, chat, reactions         |
+| `lib/peer.ts`                                    | One WebRTC connection to one person                                               |
+| `lib/media.ts`                                   | Cameras, microphone and screen sharing on this device                             |
+| `lib/quality.ts`                                 | Bitrate and size limits for video, screens and voice                              |
+| `lib/rejoin.ts`                                  | The entry that lets a refreshed tab return to its call                            |
+| `lib/remember.ts`                                | The name, microphone and speaker that this device remembers                       |
+| `lib/manual.ts`, `lib/exchange.ts`               | Manual mode, and its link and reply code format                                   |
+| `components/Room.tsx`                            | The `/call` page: name form, waiting, ended                                       |
+| `components/Call.tsx`                            | The call screen. Its parts are in `Tile`, `Sheets`, `Status`, `Chat`, `Invite`    |
+| `app/manifest.ts`, `lib/brand.ts`                | The installed app: name, colors and icons. The icons are in `public/`             |
+| `components/Install.tsx`                         | The **Install app** button, and the steps for iPhones                             |
+| `components/Choices.tsx`                         | Microphone and speaker choice, and the check before a call                        |
+| `lib/files.ts`                                   | Sends and receives files in chat, and sets their pace                             |
+| `lib/blur.ts`, `blur.worker.ts`, `person.tflite` | Background blur: drawing, finding the person, and the model for that              |
+| `lib/layout.ts`                                  | Where every window goes: grid, enlarged window, and how much of a picture to crop |
+| `components/Preview.tsx`                         | Video element, own preview, device buttons and messages                           |
+| `components/hooks.ts`, `Pip.ts`                  | Device ownership, screen lock, speaker detection, small window                    |
+| `tests/`                                         | `unit`, `integration` (against a running server) and `e2e` (browser)              |
 
 ## How a call works
 
@@ -64,6 +65,8 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 **Host controls.** In the people list the host can lock the call, mute someone or remove them. The server checks that the request comes from the host. While a call is locked, people who were already let in can still return. Muting asks the guest’s browser to turn the microphone off, and only the guest can turn it on again. If the host allows notifications, one appears when someone asks to join while the host uses another tab. It contains no name. iPhones pause pages in the background, so they do not offer this.
 
 **Files.** People can send photos and files up to 25 MB (`maxFile` in `lib/protocol.ts`) in the chat. Each person gets their own copy on a data channel next to the chat, one file at a time, so a file to nine people uses nine times the upload. The sender slows down when the delay or loss of a connection grows, because the browser does not put voice first by itself. Either side can cancel. A browser keeps at most 100 MB of received files, in memory only, until the call ends. Photos appear in the chat. Everything else is only offered as a download, because it could contain code.
+
+**Background blur.** It is off by default and only for the front camera. A worker finds the person with MediaPipe, and `lib/blur.ts` draws the result on a canvas whose track is sent instead of the camera. `sent` in `lib/media.ts` picks between the two. With blur already chosen, a picture that is not blurred is never sent: if blur cannot load, the camera stays off. If a device needs more than 100 ms for each picture, blur turns itself off and says so. The first use downloads about 10 MB from this site, or less where the host compresses it. **Keep `@mediapipe/tasks-vision` at 0.10.21:** version 1.5.0 contains an address for sending usage logs to Google.
 
 **Late permission results.** A person can leave while the browser is still asking for the camera. `lib/media.ts` numbers each attempt and stops any track that arrives for an old one.
 
@@ -221,6 +224,7 @@ Simulated cameras cannot show how a phone behaves. Before a release, try an iPho
 - Switching apps for two minutes, refreshing, and **Small window**
 - As the host on Android: the notification while using another app
 - Sending a photo and a file of about 20 MB while talking, and saving them on the other phone
+- **Blur background** for ten minutes: smoothness, heat, and hair and hands at the edges
 - Connecting and removing wired and wireless earphones during a call
 - Sound, dragging the small view, and that the screen stays awake
 - Denied permission, and a call of at least ten minutes to check heat

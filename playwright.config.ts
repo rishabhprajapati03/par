@@ -12,6 +12,7 @@ export default defineConfig({
         "**/devices.spec.ts",
         "**/host.spec.ts",
         "**/files.spec.ts",
+        "**/blur.spec.ts",
       ],
     },
   ],

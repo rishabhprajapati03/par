@@ -40,7 +40,7 @@ The owner confirmed on 2026-12-30 that the deployed site worked, including video
 
 ## v2
 
-**Next: check phase 16 on real phones, then phase 17.** Phase 15a is built and on `dev` since `12c14fe`. The owner still has to put it on `v1` and check it on real phones.
+**Next: check phases 15a to 22 on real phones, then phase 23.** They are built and on `dev`. Phase 15a also has to go to `v1`.
 
 **Goal:** smoother calls with three or more people, fewer dropped calls, and an app that feels installed. Free services only, with no accounts and no database.
 
@@ -117,9 +117,9 @@ Sent directly between people, like chat text. They are never stored on a server 
 
 Off by default. It runs on the person's own device, so older phones may get hot or slow.
 
-- [ ] Try it on real phones first, and stop here if it is not smooth
-- [ ] Add **Blur background** for the front camera
-- [ ] Turn it off by itself when the device struggles
+- [ ] Try it on real phones, and remove it if it is not smooth (owner). Built before this test at the owner’s request
+- [x] Add **Blur background** for the front camera
+- [x] Turn it off by itself when the device struggles
 
 ### Phase 23. Release v2
 
@@ -137,14 +137,6 @@ Real phones need a test site: a second Vercel project and a second Render servic
 - **Paid media server.** The only way to go well beyond ten people.
 - **Recording.** Calls stay private.
 
-### Questions for the owner
-
-| Question                                                                 | Suggested answer                            |
-| ------------------------------------------------------------------------ | ------------------------------------------- |
-| Remember the name on a person's device? Today nothing stays after a call | Yes, on that device only, and easy to clear |
-| May the host mute others?                                                | Yes, but never turn a microphone on         |
-| Largest file in chat                                                     | 25 MB                                       |
-
 ## Decisions
 
 | Question         | Decision                                                                    |
@@ -156,6 +148,9 @@ Real phones need a test site: a second Vercel project and a second Render servic
 | Two cameras fail | Keep one on, and show a message that closes after eight seconds             |
 | Leaving the page | Host has ten minutes to return, guests have two                             |
 | Relay            | Metered, free plan                                                          |
+| Name on a device | Remembered on that device only, until the person selects **Forget them**    |
+| Muting others    | The host may, but never turns a microphone on                               |
+| Files in chat    | Up to 25 MB                                                                 |
 
 ## How we work
 

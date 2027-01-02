@@ -1,3 +1,4 @@
+import { Blur } from "./blur";
 export const sides = ["front", "rear"] as const;
 export type Side = (typeof sides)[number];
 export type Slot = Side | "mic" | "screen";
@@ -68,6 +69,11 @@ export class Capture {
   speakers: MediaDeviceInfo[] = [];
   microphone = "";
   speaker = "";
+  // Whether the front camera's background is blurred.
+  blur = false;
+  private blurred?: Blur;
+  // The person was visible when they chose blur, and stays so until it works.
+  private clear = false;
   private plugTimer?: ReturnType<typeof setTimeout>;
   private autoHeight = 720;
   private muteTimer?: ReturnType<typeof setTimeout>;
@@ -79,6 +85,60 @@ export class Capture {
 
   get main(): Side {
     return this.tracks.front ? "front" : this.tracks.rear ? "rear" : this.last;
+  }
+
+  // What others receive, and what the person sees of themselves.
+  sent(slot: Slot) {
+    const track = this.tracks[slot];
+    return slot === "front" && track && this.blur && !this.clear
+      ? this.blurred?.track
+      : track;
+  }
+
+  setBlur(on: boolean) {
+    this.blur = on;
+    this.clear = on && !!this.tracks.front;
+    this.message = this.clear ? "Turning on blur…" : "";
+    this.refocus();
+    this.change();
+  }
+
+  // Gives the blur the camera that is on now.
+  private refocus() {
+    const { front } = this.tracks;
+    if (!this.blur) {
+      this.blurred?.stop();
+      this.blurred = undefined;
+      return;
+    }
+    if (!front) return this.blurred?.source();
+    if (!this.blurred) {
+      const blurred = new Blur(
+        () => {
+          if (this.blurred !== blurred) return;
+          if (this.clear) this.message = "";
+          this.clear = false;
+          this.change();
+        },
+        (why) => this.blurred === blurred && this.unblur(why),
+      );
+      this.blurred = blurred;
+    }
+    this.blurred.source(front);
+  }
+
+  private unblur(why: "broken" | "slow") {
+    const hidden = why === "broken" && !this.clear;
+    this.setBlur(false);
+    // Never show a background that the person expects to be blurred from the
+    // start.
+    if (hidden) this.release("front");
+    this.message = hidden
+      ? "Couldn’t blur your background, so your camera is off."
+      : why === "slow"
+        ? "Blur was turned off, because this device can’t keep up."
+        : "Couldn’t turn on blur.";
+    this.change();
   }
 
   private get height() {
@@ -168,12 +228,16 @@ export class Capture {
       track.stop();
     }
     delete this.tracks[slot];
+    if (slot === "front") this.refocus();
   }
 
   stop() {
     this.generation++;
     for (const s of [...sides, "mic", "screen"] as const) this.release(s);
     this.lost.clear();
+    this.blurred?.stop();
+    this.blurred = undefined;
+    this.clear = false;
     clearTimeout(this.plugTimer);
     this.single = false;
     this.autoHeight = 720;
@@ -196,6 +260,7 @@ export class Capture {
 
   private attach(slot: Side | "mic", track: MediaStreamTrack) {
     this.tracks[slot] = track;
+    if (slot === "front") this.refocus();
     if (slot !== "mic") {
       track.onmute = track.onunmute = () => this.checkCameras();
       this.checkCameras();

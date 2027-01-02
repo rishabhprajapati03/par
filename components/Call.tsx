@@ -138,7 +138,7 @@ export function Call({
       // the same window, which keeps the last one until the next is there.
       key: id + (side === "screen" ? side : i ? "second" : "camera"),
       side,
-      track: tracks[side],
+      track: own ? media.sent(side) : tracks[side],
       mirror: own && side === "front",
       hold: own && media.flipping,
     }));
