@@ -956,6 +956,16 @@ test("chats privately, shares a screen and keeps a small window", async ({
     .poll(async () => (await tiles.first().boundingBox())!)
     .toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
   await expect(guest.locator(".full video")).toHaveCSS("object-fit", "contain");
+  // Nobody sees the host's camera behind it, so the host stops sending it.
+  const sends = () =>
+    page.evaluate(() =>
+      [0, 3].map(
+        (i) =>
+          window.pcs.at(-1)!.getTransceivers()[i].sender.getParameters()
+            .encodings[0].active,
+      ),
+    );
+  await expect.poll(sends).toEqual([false, true]);
   await expect(guest.locator(".full")).toHaveCSS("transform", /matrix\(0, 1/);
   // Rotation is a choice, for people who turn the phone themselves.
   await guest.getByRole("button", { name: "Rotate" }).click();
@@ -967,6 +977,14 @@ test("chats privately, shares a screen and keeps a small window", async ({
   await guest.setViewportSize({ width: 390, height: 844 });
   await guest.getByRole("button", { name: "Close" }).click();
   await expect(guest.locator(".full")).toHaveCount(0);
+  await expect.poll(sends).toEqual([true, true]);
+  // The camera comes back moving, and never claims to be paused.
+  const hosts = guest.locator(".feeds .tile:not(.screen) video").first();
+  const at = await hosts.evaluate((v) => (v as HTMLVideoElement).currentTime);
+  await expect
+    .poll(() => hosts.evaluate((v) => (v as HTMLVideoElement).currentTime))
+    .toBeGreaterThan(at);
+  await expect(guest.getByText("Paused")).toHaveCount(0);
   await guest.getByLabel("Show everyone").click();
   await expect(tiles).toHaveCount(2);
   // On a narrow screen, sharing moves into More so that every button fits.

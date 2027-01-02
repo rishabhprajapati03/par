@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { grid, spotlight } from "@/lib/layout";
 import { sides } from "@/lib/media";
-import type { Capture, Side } from "@/lib/media";
+import type { Capture } from "@/lib/media";
 import type { Peer } from "@/lib/peer";
 import type { Session } from "@/lib/session";
 import { Chat, Incoming } from "./Chat";
@@ -224,6 +224,8 @@ export function Call({
         quiet={!group}
         box={staged ? boxes[i] : undefined}
         full={full === tile.key}
+        // The small window may show someone who is covered here.
+        covered={!!full && full !== tile.key && !pip.active}
         expand={
           staged && (opens || focused)
             ? (show) => expand(tile.key, show)
@@ -231,13 +233,16 @@ export function Call({
         }
         resized={tile.side === "screen" ? measure : undefined}
         sized={
-          tile.own || !tile.side || tile.side === "screen"
+          tile.own || !tile.side
             ? undefined
             : (size) =>
-                // With two people there is upload for full quality.
+                // Shared screens stay sharp, and with two people there is
+                // upload for full quality.
                 tile.peer?.show(
-                  tile.side as Side,
-                  staged && !group ? 1080 : size,
+                  tile.side!,
+                  size && (tile.side === "screen" || (staged && !group))
+                    ? 1080
+                    : size,
                 )
         }
         upright={page.height > page.width}

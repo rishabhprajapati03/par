@@ -1,4 +1,6 @@
-import type { Quality, Side } from "./media";
+import type { Quality } from "./media";
+import { unseen } from "./protocol";
+import type { Shown } from "./protocol";
 type Metrics = { available?: number; loss: number; rtt: number };
 // Every connection sends its own copy, so all of them share one upload total.
 // It never limits a call between two people.
@@ -86,6 +88,8 @@ export function voiceLimits(connections: number, available = Infinity) {
     available < 300 || connections > 5 ? 32 : connections > 3 ? 48 : 64;
   return { maxBitrate: rate * 1000, priority: "high" as const };
 }
+// Which video each place in a connection carries. The third one is the voice.
+const places = ["front", "rear", undefined, "screen"] as const;
 export class Monitor {
   private previous?: { lost: number; packets: number };
   private size = 1080;
@@ -95,7 +99,7 @@ export class Monitor {
     pc: RTCPeerConnection,
     quality: Quality,
     connections = 1,
-    wanted: Record<Side, number> = { front: 1080, rear: 1080 },
+    wanted: Shown = unseen,
     demand = 0,
   ) {
     const report = await pc.getStats();
@@ -137,16 +141,16 @@ export class Monitor {
     const all = pc.getTransceivers();
     const screen = all[3]?.sender;
     const live = all.filter((t) => t.sender.track);
+    const size = (sender: RTCRtpSender) =>
+      wanted[sender === all[1]?.sender ? "rear" : "front"];
     const cameras = live.filter(
-      (t) => t.sender.track?.kind === "video" && t.sender !== screen,
+      (t) =>
+        t.sender.track?.kind === "video" &&
+        t.sender !== screen &&
+        size(t.sender),
     ).length;
     const target = (sender: RTCRtpSender) =>
-      budget(
-        quality,
-        wanted[sender === all[1]?.sender ? "rear" : "front"],
-        demand,
-        !!screen?.track,
-      );
+      budget(quality, size(sender), demand, !!screen?.track);
     const sending = live
       .filter((t) => t.sender.track?.kind === "video" && t.sender !== screen)
       .reduce((sum, t) => sum + target(t.sender), 0);
@@ -154,6 +158,7 @@ export class Monitor {
       metrics.available && metrics.available / Math.max(1, cameras),
       this.size,
     );
+    await this.pause(pc, wanted);
     for (const { sender, mid } of live) {
       if (sender === screen) {
         await this.apply(
@@ -168,12 +173,13 @@ export class Monitor {
         continue;
       }
       const settings = sender.track.getSettings();
-      const size = wanted[sender === all[1]?.sender ? "rear" : "front"];
+      // Nobody sees it, so its limits can wait.
+      if (!size(sender)) continue;
       const limits = videoLimits(
         quality,
         target(sender),
         settings,
-        Math.min(this.size, size),
+        Math.min(this.size, size(sender)),
       );
       const { width = 1280, height = 720 } = settings;
       const grow = canGrow(
@@ -189,6 +195,21 @@ export class Monitor {
       );
     }
     return metrics;
+  }
+  // Stops sending what the other person has covered, and starts it again.
+  async pause(pc: RTCPeerConnection, wanted: Shown) {
+    for (const [i, { sender }] of pc.getTransceivers().entries()) {
+      const place = places[i];
+      if (!place) continue;
+      const params = sender.getParameters();
+      const active = wanted[place] > 0;
+      if (!params.encodings?.length) continue;
+      if ((params.encodings[0].active ?? true) === active) continue;
+      params.encodings[0].active = active;
+      await sender.setParameters(params).catch(() => {
+        // The next sample tries again.
+      });
+    }
   }
   private async apply(
     sender: RTCRtpSender,

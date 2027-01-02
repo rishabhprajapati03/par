@@ -43,6 +43,7 @@ export function Tile({
   quiet,
   box,
   full,
+  covered,
   expand,
   resized,
   sized,
@@ -57,6 +58,8 @@ export function Tile({
   // Where it goes. The small view and the full screen place themselves.
   box?: Box;
   full?: boolean;
+  // Another window fills the screen in front of this one.
+  covered?: boolean;
   expand?: (open: boolean) => void;
   resized?: (ratio: number) => void;
   // Reports how much detail this window can show.
@@ -87,11 +90,13 @@ export function Tile({
       : box;
   useEffect(() => {
     if (!track || !sized) return;
-    const room = full
-      ? 1080
-      : box
-        ? worth(box, ratio || 4 / 3, devicePixelRatio)
-        : 360;
+    const room = covered
+      ? 0
+      : full
+        ? 1080
+        : box
+          ? worth(box, ratio || 4 / 3, devicePixelRatio)
+          : 360;
     // Before the first layout there is no size to judge by.
     if (!box || box.width > 0) sized(room);
   });
@@ -116,6 +121,7 @@ export function Tile({
         track={track}
         mirror={tile.mirror}
         hold={tile.hold}
+        covered={covered}
         report={report}
         resized={(next) => {
           measure(next);

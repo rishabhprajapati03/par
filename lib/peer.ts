@@ -1,6 +1,6 @@
-import type { Capture, Side, Slot, Tracks } from "./media";
-import { chat } from "./protocol";
-import type { Signal } from "./protocol";
+import type { Capture, Slot, Tracks } from "./media";
+import { chat, unseen } from "./protocol";
+import type { Shown, Signal } from "./protocol";
 import { Monitor } from "./quality";
 const slots: Slot[] = ["front", "rear", "mic", "screen"];
 const kind = (slot: Slot) => (slot === "mic" ? "audio" : "video");
@@ -26,10 +26,10 @@ export class Peer {
   monitor = new Monitor();
   // Our raised hand, sent with every activity update so late joiners see it.
   hand = false;
-  // The size they show our cameras at, until they say otherwise.
-  wanted: Record<Side, number> = { front: 1080, rear: 1080 };
+  // The size they show our video at, until they say otherwise.
+  wanted = unseen;
   // The size we show theirs at.
-  private shown: Record<Side, number> = { front: 0, rear: 0 };
+  private shown = unseen;
   // Text from the other person.
   heard: (text: string) => void = () => {};
   private queue = Promise.resolve();
@@ -240,7 +240,7 @@ export class Peer {
   }
 
   // Called on every layout, so it says nothing unless a size changed.
-  show(side: Side, size: number) {
+  show(side: keyof Shown, size: number) {
     if (this.closed || this.shown[side] === size) return;
     this.shown = { ...this.shown, [side]: size };
     this.send({ type: "view", epoch: this.epoch, view: this.shown });
@@ -260,11 +260,10 @@ export class Peer {
         return;
       }
       if (m.type === "view") {
-        // Zero means that the camera has not been shown yet.
-        this.wanted = {
-          front: m.view.front || 1080,
-          rear: m.view.rear || 1080,
-        };
+        this.wanted = m.view;
+        // Do not wait for the next sample, so that a window that is uncovered
+        // moves again at once.
+        await this.monitor.pause(pc, m.view);
         return;
       }
       if (m.type === "candidate") {

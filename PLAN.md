@@ -75,7 +75,7 @@ Done when it installs on an Android phone and an iPhone, and a call works from t
 - [x] Tell each person how large their video is shown, and send only that size
 - [x] Give the enlarged person the room this saves
 - [x] Measure eight simulated people before and after: no more freezes, 30 frames a second, a third of the encoding work
-- [ ] Stop sending video that is hidden behind a full-screen window
+- [x] Stop sending video that is hidden behind a full-screen window
 - [ ] Measure on real phones with three, five and ten people
 
 ### Phase 18. Keep the server awake (done, the rest skipped)

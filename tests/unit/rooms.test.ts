@@ -151,6 +151,29 @@ it("sets each limit once and again only when it changes", async () => {
   await monitor.sample(pc, "480");
   expect(video.setParameters).toHaveBeenCalledTimes(4);
 });
+it("sends nothing that is covered, and keeps the voice", async () => {
+  const sender = (kind: string) => {
+    let now = { encodings: [{ active: true }] };
+    return {
+      track: { kind, getSettings: () => ({ width: 1280, height: 720 }) },
+      getParameters: () => structuredClone(now),
+      setParameters: async (next: typeof now) => void (now = next),
+    };
+  };
+  const all = ["video", "video", "audio", "video"].map(sender);
+  const pc = {
+    getStats: async () => new Map(),
+    getTransceivers: () => all.map((sender) => ({ sender, mid: null })),
+  } as unknown as RTCPeerConnection;
+  const active = () => all.map((s) => s.getParameters().encodings[0].active);
+  const monitor = new Monitor();
+  const covered = { front: 0, rear: 360, screen: 1080 };
+  await monitor.sample(pc, "Auto", 1, covered);
+  expect(active()).toEqual([false, true, true, true]);
+  await monitor.pause(pc, { front: 1080, rear: 1080, screen: 0 });
+  expect(active()).toEqual([true, true, true, false]);
+  expect(rate("Auto", 0)).toBe(0);
+});
 it("stays open for the same link after the last guest leaves", () => {
   const { rooms, room, a, join } = setup();
   const admit = () => {

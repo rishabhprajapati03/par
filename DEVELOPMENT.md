@@ -68,7 +68,7 @@ Everyone connects to everyone else. With four people, each browser holds three c
 
 **Joining and leaving.** The host lets guests in one at a time. A new guest connects to everyone already there, and nobody else is interrupted. When a guest leaves, their windows close and the rest fill the space. If one connection fails, only those two people lose each other: they see **Can’t connect**, and the call goes on. The host can remove a guest from the people list. An eleventh person sees that the call is full.
 
-**What each person sends.** Each browser tells the others how large it shows their cameras, with a `view` message, and they send only that size. Eight small windows on a phone need 360p, not 720p. This matters more for the sender's processor than for its upload, because each copy is encoded separately. Enlarging someone asks for the full size again, which takes about half a second.
+**What each person sends.** Each browser tells the others how large it shows their cameras, with a `view` message, and they send only that size. Eight small windows on a phone need 360p, not 720p. This matters more for the sender's processor than for its upload, because each copy is encoded separately. Enlarging someone asks for the full size again, which takes about half a second. Video that a full-screen window covers is not sent at all, unless the small window is open.
 
 In Auto, one camera may use up to this much for each person:
 

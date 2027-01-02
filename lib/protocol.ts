@@ -20,11 +20,12 @@ const activity = z.strictObject({
   hand: z.boolean().optional(),
   screen: z.boolean().optional(),
 });
-// How large a person's cameras are shown, so that they send no more than that.
-const view = z.strictObject({
-  front: z.number().int().min(0).max(1080),
-  rear: z.number().int().min(0).max(1080),
-});
+// How large a person's video is shown, so that they send no more than that.
+// Zero means that something covers it, so they send nothing.
+const shown = z.number().int().min(0).max(1080);
+const view = z.strictObject({ front: shown, rear: shown, screen: shown });
+export type Shown = z.infer<typeof view>;
+export const unseen: Shown = { front: 1080, rear: 1080, screen: 1080 };
 export const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 export type Emoji = (typeof emojis)[number];
 // Text travels between browsers on a data channel and never reaches the server.

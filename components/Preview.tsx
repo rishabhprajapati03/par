@@ -14,6 +14,7 @@ export function Feed({
   mirror = false,
   details = false,
   hold = false,
+  covered = false,
   report,
   resized,
   style,
@@ -23,6 +24,8 @@ export function Feed({
   details?: boolean;
   // Keep the last picture, because its camera is about to close.
   hold?: boolean;
+  // Something hides it, so its picture stops on purpose.
+  covered?: boolean;
   report?: (state: string) => void;
   resized?: (ratio: number) => void;
   style?: CSSProperties;
@@ -30,6 +33,7 @@ export function Feed({
   const ref = useRef<HTMLVideoElement>(null);
   const still = useRef<HTMLCanvasElement>(null);
   const held = useRef(hold);
+  const hidden = useRef(covered);
   const [status, set] = useState("Checking frames…");
   // Covers the video with its last picture until the next camera has one.
   const freeze = useCallback((mirror: boolean) => {
@@ -46,6 +50,9 @@ export function Feed({
     held.current = hold;
     if (hold) freeze(mirror);
   }, [hold, mirror, freeze]);
+  useEffect(() => {
+    hidden.current = covered;
+  }, [covered]);
   useEffect(() => {
     const v = ref.current!,
       cover = still.current!;
@@ -69,6 +76,10 @@ export function Feed({
     const check = () => {
       if (held.current) return;
       const now = performance.now();
+      if (hidden.current) {
+        last = now;
+        return;
+      }
       const current = callback
         ? count
         : v.getVideoPlaybackQuality().totalVideoFrames;
