@@ -38,8 +38,8 @@ The owner confirmed on 2026-12-30 that the deployed site worked, including video
 
 ### 2. Put v1 live
 
-- [ ] Bring the `v1` branch up to date with `dev` (owner)
-- [ ] Deploy both Vercel and Render from `v1` (owner)
+- [x] Bring the `v1` branch up to date with `dev` (owner)
+- [x] Deploy both Vercel and Render from `v1` (owner, 2027-01-02)
 
 ### 3. Phase 9: ready for the public
 

@@ -47,7 +47,7 @@ Use this to fix something in v1 when everything is already set up.
 ### 1. Website on Vercel
 
 1. Choose **Add New → Project** and import the repository.
-2. In the project settings, choose Node.js 24.x and set the production branch to `v1`. Then deploy.
+2. In the project settings, choose Node.js 24.x. Under **Environments → Production → Branch Tracking**, set the branch to `v1`. Then deploy.
 3. Note the main address, such as `https://your-app.vercel.app`.
 
 ### 2. Relay on Metered
@@ -131,7 +131,7 @@ Do this once to move from `main` to `v1`, and again when v2 is ready.
 
 1. For a new version, create its branch from `main`, such as `v2`. Check it first as described under **Checks** in [DEVELOPMENT.md](DEVELOPMENT.md).
 2. On Render, change the branch in the service's **Settings**.
-3. On Vercel, change the production branch in the project's settings. If no deployment starts, deploy that branch again.
+3. On Vercel, open the project's **Settings → Environments → Production → Branch Tracking**, enter the branch and save. This applies from the next push. To go live without one, open **Deployments**, find the newest one from that branch, and choose **⋯ → Promote to Production**.
 4. Check that both show the same commit, then do the [check after every deploy](#check-after-every-deploy).
 
 Keep the old branch. To go back, switch both hosts to it again.
