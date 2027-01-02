@@ -10,7 +10,7 @@ Private video calls in the browser for up to ten people. No app, account or data
 - **Chat, reactions and raised hands.**
 - **Calls that survive interruptions.** Refresh the page or switch apps, then return to the same call. The host has ten minutes to come back and a guest has two.
 - **Small window.** Keep the call visible over other tabs and apps, where the browser supports it.
-- **Private by design.** Video, voice, screens and chat go directly between people. The server only connects them and stores nothing.
+- **Private by design.** Video, voice, screens and chat go directly between people, or through an encrypted relay when a network blocks that. The server only connects them and stores nothing.
 
 ## Run it
 
@@ -29,7 +29,7 @@ To try a call on one computer, select **Start call** and open the link in a seco
 
 - A call ends after 60 minutes unless the server sets another limit. Everyone is warned five minutes before.
 - Everyone sends video to everyone else, so quality drops as people join. Large calls are hard work for phones, and turning off a camera helps.
-- Some office and mobile networks block direct connections. Those people cannot join until a relay is set up.
+- Some office and mobile networks block direct connections. Calls on them need a relay, which has a free monthly limit. See **Relay** in [DEVELOPMENT.md](DEVELOPMENT.md).
 - Many phones cannot run both cameras at once. Open `/test` on the site to check a device.
 
 ## Guides

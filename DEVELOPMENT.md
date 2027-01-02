@@ -13,7 +13,7 @@ Gossip is a Next.js and React app in strict TypeScript. It runs in one of two mo
 
 Rooms mode is the default. Manual mode is a fallback that needs no rooms server. The site uses it when neither `SIGNAL_ORIGIN` nor `APP_ORIGIN` is set.
 
-In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people to each other over a WebSocket. After that, each browser sends media and chat directly to every other browser over WebRTC. The rooms server can also serve the website, as it does locally. In production the website runs on Vercel and the rooms server on Render.
+In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people to each other over a WebSocket. After that, each browser sends media and chat directly to every other browser over WebRTC, or through a relay when a network blocks that. The rooms server can also serve the website, as it does locally. In production the website runs on Vercel and the rooms server on Render.
 
 ## Where things are
 
@@ -25,6 +25,7 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 | `lib/config.ts`                    | Reads the server addresses and STUN setting                                       |
 | `lib/protocol.ts`                  | Every signaling message, validated with Zod. Also `maxPeople`                     |
 | `lib/rooms.ts`                     | Rooms in memory: approval, pairs, grace periods, expiry                           |
+| `lib/relay.ts`                     | Asks Metered for access to the relay                                              |
 | `lib/session.ts`                   | The browser's side of a call: connect, reconnect, people, chat, reactions         |
 | `lib/peer.ts`                      | One WebRTC connection to one person                                               |
 | `lib/media.ts`                     | Cameras, microphone and screen sharing on this device                             |
@@ -159,15 +160,26 @@ Deploy the website and the rooms server **from the same commit**. Each rejects m
    - Start: `npm start`
    - Variables: `APP_ORIGIN` is the website, `SIGNAL_ORIGIN` is this server's own address, and `BIND_HOST` is `0.0.0.0`
 3. **Connect them.** On Vercel, add `SIGNAL_ORIGIN` with the rooms server's address and deploy again.
-4. **Check.** Start a call. The link must end in `#` and six characters. Join it from a second phone.
+4. **Add the relay.** On Render, set `TURN_APP` and `TURN_API_KEY` as described under **Relay**. Wait for **Relay ready** in the log.
+5. **Check.** Start a call. The link must end in `#` and six characters. Join it from a phone on another network.
 
 Restarting the rooms server ends every call. Vercel preview addresses cannot create rooms, because the server accepts one website only. After changing the site's domain, update `APP_ORIGIN`.
+
+**When a call does not connect**
+
+| On the screen                                              | Likely cause                                                                                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Can’t connect** or **Try another network**               | No direct path, and no working relay. Check the **Relay** line in the log and the usage on Metered              |
+| **Getting things ready**, then **Couldn’t start the call** | The website cannot reach the rooms server. Check that it runs and that `APP_ORIGIN` is the exact address in use |
+| **This call isn’t available**                              | The room is gone, often after a restart, or the two parts run different commits                                 |
+| A very long link                                           | `SIGNAL_ORIGIN` is missing on Vercel, or this is a preview address                                              |
 
 The server trusts the forwarded headers of the proxy in front of it. That proxy must overwrite `X-Forwarded-Proto`, add the real client address last in `X-Forwarded-For`, and be the only way in.
 
 ## Privacy and security
 
 - **What the server sees:** names, codes, keys, network addresses and connection setup messages. It keeps them in memory only. It never receives media or chat.
+- **What the relay sees:** the network addresses of people who need it, and how much they send. Media and chat pass through encrypted.
 - **What a browser keeps:** the rejoin entry in session storage. Anyone using the same open tab could return to the call.
 - **Do not log** setup messages (SDP and ICE), links, names, keys or `Authorization` headers, in the app or in a proxy.
 - **Codes can be guessed,** so the host's approval is the real protection. Names are not verified. If a link leaks, end the call and start another.
