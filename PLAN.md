@@ -21,28 +21,39 @@ Everything here passes the automated tests, which use simulated cameras.
 | Layout       | Full-screen calls for two, a full grid for groups, shared screens that turn on phones, and less delay on slow networks | 15     |
 | Project      | Unused settings and commands removed, call screen split into smaller files, guides rewritten                           | 14     |
 
-The owner confirmed on 2026-12-30 that the deployed site worked, including video and sound. That was before phases 10 to 15. On 2027-01-02, with the relay set up, the owner confirmed that calls connect and work.
+The owner confirmed on 2026-12-30 that the deployed site worked, including video and sound. That was before phases 10 to 15. On 2027-01-02, with the relay set up, the owner confirmed that calls connect and work. The owner also tested phase 6 on real devices and reported no problems: an iPhone and an Android phone, both cameras, **Flip**, sound, three, five and ten people, a laptop screen shared to a phone, switching apps, **Small window**, a call longer than 20 minutes, and mobile data.
+
+## Versions
+
+| Version | Branch                      | What happens there                                                   |
+| ------- | --------------------------- | -------------------------------------------------------------------- |
+| v1      | `v1`                        | Everything under **Done**. The version for the live site. Fixes only |
+| v2      | `dev`, then `qa` and `main` | The improved version. New features go here                           |
 
 ## Left
 
-### 1. Check on real phones
+### 1. Confirm the relay
 
-- [ ] An Android phone and an iPhone: both cameras, **Flip**, dragging, sound and the new screens
-- [ ] New call layout with two, three and four people, and a laptop screen shared to a phone with **Full screen**
-- [ ] Video delay on mobile data, compared with before phase 15
-- [ ] Switch apps for two minutes as host, refresh, and try **Small window**
-- [ ] One call longer than 20 minutes on the free plan
-- [ ] Voice and video on mobile data
-- [ ] Calls with three, five and ten people
-- [ ] A call that uses the relay: the usage on Metered goes above zero. Automated tests used a local relay only
+- [ ] A call that uses the relay: the usage on Metered goes above zero. On 2027-01-02 it was still zero, so every real call so far connected directly. Automated tests used a local relay only
 
-### 2. Phase 9: ready for the public
+### 2. Put v1 live
 
-- [ ] Confirm that the original repository's license allows this use, and add any notice it requires (owner)
+- [ ] Bring the `v1` branch up to date with `dev` (owner)
+- [ ] Deploy both Vercel and Render from `v1` (owner)
+
+### 3. Phase 9: ready for the public
+
+- [x] Confirm that the original project may be reused (owner, 2027-01-02)
+- [ ] Find its license text and add any notice it requires. This repository has none yet (owner)
 - [ ] Change the site address on Vercel to match the Gossip name, or connect a domain, then update `APP_ORIGIN` on Render (owner)
 
-### Later
+### Ideas for v2
 
+Nothing here is decided yet.
+
+- Install on the home screen, so that it opens like an app
+- Background blur
+- Ringing or notifications. The largest job, because there are no accounts or contacts
 - Paid media server. Lowest priority, since at most about 20 people use the app and each call is limited to ten.
 
 ## Decisions

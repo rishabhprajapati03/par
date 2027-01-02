@@ -12,6 +12,16 @@ Private video calls in the browser for up to ten people. No app, account or data
 - **Small window.** Keep the call visible over other tabs and apps, where the browser supports it.
 - **Private by design.** Video, voice, screens and chat go directly between people, or through an encrypted relay when a network blocks that. The server only connects them and stores nothing.
 
+## Calls with three or more people
+
+- **Grid.** Everyone appears in a grid that fills the screen and adjusts as people join or leave. Two people get a full-screen view instead.
+- **Enlarge someone.** Tap a video to make it large, and tap it again to see everyone.
+- **Shared screens** become large by themselves. On a phone, **Full screen** turns them sideways.
+- **Both cameras** of a person appear as two windows. With both off, only the name shows.
+- **The person speaking** is highlighted.
+
+For a smooth large call, use one camera each and turn it off when you do not need it.
+
 ## Run it
 
 You need Node.js 24 and npm. No settings are required.

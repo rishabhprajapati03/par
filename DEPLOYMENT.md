@@ -2,12 +2,14 @@
 
 How to put Gossip online, update it, and fix it when a call does not connect.
 
-Gossip has two parts, and both deploy from the `main` branch:
+Gossip has two parts, and both deploy from the `v1` branch:
 
 | Part         | Host   | What it does                  |
 | ------------ | ------ | ----------------------------- |
 | Website      | Vercel | The pages people open         |
 | Rooms server | Render | Connects people to each other |
+
+`v1` is the live version and gets fixes only. New work for v2 goes through `dev`, `qa` and `main`, and does not reach the live site. If the hosts still deploy `main`, [switch them](#switch-the-live-branch) first.
 
 Two rules:
 
@@ -16,9 +18,10 @@ Two rules:
 
 ## Update the live site
 
-Use this when everything is already set up.
+Use this to fix something in v1 when everything is already set up.
 
-1. Check the code:
+1. Switch to the live version with `git switch v1`, and make the fix.
+2. Check it:
 
    ```sh
    npm run check
@@ -27,10 +30,10 @@ Use this when everything is already set up.
 
    For changes to calls, also run the other suites under **Checks** in [DEVELOPMENT.md](DEVELOPMENT.md).
 
-2. Push it with `git push origin dev`.
-3. On GitHub, merge `dev` into `qa`, then `qa` into `main`.
+3. Commit it, and push it with `git push origin v1`.
 4. Wait until Vercel and Render both show the new commit as live. If Render did not start by itself, choose **Manual Deploy → Deploy latest commit**.
 5. Do the [check after every deploy](#check-after-every-deploy).
+6. Merge `v1` into `dev`, so that v2 also gets the fix.
 
 ## Check after every deploy
 
@@ -44,7 +47,7 @@ Use this when everything is already set up.
 ### 1. Website on Vercel
 
 1. Choose **Add New → Project** and import the repository.
-2. Choose Node.js 24.x in the project settings, and deploy.
+2. In the project settings, choose Node.js 24.x and set the production branch to `v1`. Then deploy.
 3. Note the main address, such as `https://your-app.vercel.app`.
 
 ### 2. Relay on Metered
@@ -65,7 +68,7 @@ Do not use the username, the password or the account's **Secret Key**.
    | Field         | Value                                          |
    | ------------- | ---------------------------------------------- |
    | Language      | Node                                           |
-   | Branch        | `main`                                         |
+   | Branch        | `v1`                                           |
    | Build command | `npm ci --include=dev && npm run build`        |
    | Start command | `npm start`                                    |
    | Instances     | One only, because calls are kept in its memory |
@@ -120,7 +123,20 @@ Another host works too, if it offers HTTPS and WebSockets. Its proxy must overwr
 
 ## Go back to an earlier version
 
-Undo the change on GitHub with a revert, and merge it to `main`. Both parts then deploy the same commit again. If you use the rollback buttons on Vercel and Render instead, choose the same commit on both.
+Undo the change on GitHub with a revert on `v1`. Both parts then deploy the same commit again. If you use the rollback buttons on Vercel and Render instead, choose the same commit on both.
+
+## Switch the live branch
+
+Do this once to move from `main` to `v1`, and again when v2 is ready.
+
+1. For a new version, create its branch from `main`, such as `v2`. Check it first as described under **Checks** in [DEVELOPMENT.md](DEVELOPMENT.md).
+2. On Render, change the branch in the service's **Settings**.
+3. On Vercel, change the production branch in the project's settings. If no deployment starts, deploy that branch again.
+4. Check that both show the same commit, then do the [check after every deploy](#check-after-every-deploy).
+
+Keep the old branch. To go back, switch both hosts to it again.
+
+**Trying v2 online before that** needs its own Vercel project and its own Render service, with their own `APP_ORIGIN` and `SIGNAL_ORIGIN`. One rooms server accepts one website only, and free Render services share a monthly allowance of hours.
 
 ## Other changes
 

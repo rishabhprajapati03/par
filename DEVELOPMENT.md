@@ -58,17 +58,63 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 
 **Manual mode.** The host's link and the guest's reply code each hold a compressed connection description. They expire after ten minutes. There is no rejoining.
 
+## Calls with three or more people
+
+Everyone connects to everyone else. With four people, each browser holds three connections and sends its own copy of the video on each. There is no media server.
+
+**Joining and leaving.** The host lets guests in one at a time. A new guest connects to everyone already there, and nobody else is interrupted. When a guest leaves, their windows close and the rest fill the space. If one connection fails, only those two people lose each other: they see **Can’t connect**, and the call goes on. The host can remove a guest from the people list. An eleventh person sees that the call is full.
+
+**What each person sends.** All of a person's video shares about 6 Mbps of upload, so each copy gets smaller as people join. These are the ceilings in Auto. A weak network or a busy device lowers them further.
+
+| People | With one camera on | With both cameras on, each            |
+| ------ | ------------------ | ------------------------------------- |
+| 2      | 2 Mbps, 720p       | 2 Mbps, 720p                          |
+| 3      | 2 Mbps, 720p       | 1.5 Mbps, 720p                        |
+| 4      | 2 Mbps, 720p       | 1 Mbps, 720p                          |
+| 5      | 1.5 Mbps, 720p     | 0.75 Mbps, 480p                       |
+| 6      | 1.2 Mbps, 720p     | 0.6 Mbps, 480p                        |
+| 8      | 0.86 Mbps, 720p    | 0.43 Mbps, 480p                       |
+| 10     | 0.67 Mbps, 480p    | 0.33 Mbps, 360p at 15 frames a second |
+
+While someone shares a screen, their cameras divide half of the 6 Mbps, and the screen may use the other half, up to 2.5 Mbps for each person. It runs at 15 frames a second, or 8 with five or more people. Voice goes from 64 kbps to 48 with five people and 32 with seven.
+
+**For a smooth large call,** use one camera each, turn cameras off when they are not needed, and prefer laptops on Wi-Fi. The limit is `maxPeople` in `lib/protocol.ts`. Raising it needs a media server, because upload and device load grow with every person.
+
 ## Call screen
 
-- **Two people:** the other person fills the screen behind the buttons, and your own view floats. Dragging moves it to a corner, and tapping it swaps the two. The buttons hide after five seconds without use, and a tap brings them back.
-- **Three or more:** a grid without empty corners, sized by `lib/layout.ts`.
-- **Shared screen or enlarged window:** it gets the most room, with everyone else beside it, or below it on an upright phone. **Full screen** turns a wide picture sideways on an upright phone. This works with rotation locked, and on iPhones, which cannot lock it from a page.
-- A picture fills its window unless that would hide more than about half of it.
+**Windows.** Each active camera gets its own window, so a person with both cameras on has two. A person with both off has one window with their name. Your own windows are included unless you choose **Hide me**. You do not see your own shared screen.
+
+**Two people.** The other person fills the screen behind the buttons, and your own view floats. Dragging moves it to a corner, and tapping it swaps the two. The buttons hide after five seconds without use, and a tap brings them back.
+
+**Three or more: the grid.** `grid` in `lib/layout.ts` tries every number of rows and keeps the one whose windows have the most natural shape. Each row fills the full width, so no corner is empty. When windows do not divide evenly, the first rows hold fewer and those windows are wider. Typical results, as windows in each row from top to bottom:
+
+| Windows | Upright phone | Laptop    |
+| ------- | ------------- | --------- |
+| 3       | 1 + 2         | 3         |
+| 4       | 2 + 2         | 2 + 2     |
+| 5       | 1 + 2 + 2     | 2 + 3     |
+| 6       | 2 + 2 + 2     | 3 + 3     |
+| 7       | 2 + 2 + 3     | 3 + 4     |
+| 8       | 2 + 2 + 2 + 2 | 4 + 4     |
+| 9       | 2 + 2 + 2 + 3 | 3 + 3 + 3 |
+| 10      | 2 + 2 + 3 + 3 | 5 + 5     |
+
+The exact result depends on the window's size. The grid is worked out again when someone joins or leaves, a camera changes, or the device turns.
+
+**Enlarging a window.** In a group, tapping a video gives it the most room. `spotlight` puts everyone else beside it, or below it on an upright phone. Tap it again, or use the **Show everyone** button, to return to the grid.
+
+**Shared screen.** It is enlarged by itself for everyone else, with room that matches its shape, until they choose another view. The button is off while someone else shares. **Full screen** turns a wide picture sideways on an upright phone. This works with rotation locked, and on iPhones, which cannot lock it from a page.
+
+**Who is speaking.** In a group, the windows of people who speak get a highlight. Windows do not move, so the grid stays calm.
+
+**Cropping.** A picture fills its window unless that would hide more than about half of it. `shape` decides this.
+
+On a phone held sideways, the video runs behind the buttons in every call, because there is no room for both.
 
 ## Quality
 
 - Auto aims for 720p at 30 frames per second for each camera. If a second camera cannot open, it tries 480p, then 360p, then stays with one.
-- Every second the app sets the most each video may use: 2 Mbps in Auto and 5 Mbps at 1080p. All connections share about 6 Mbps, and a shared screen may take half.
+- Every second the app sets the most each video may use: 2 Mbps in Auto and 5 Mbps at 1080p. All connections share about 6 Mbps. See [Calls with three or more people](#calls-with-three-or-more-people).
 - These are ceilings. The browser adapts below them. **Never cap video at the browser's bandwidth estimate**, because the estimate then cannot grow.
 - The picture gets smaller as soon as the measured speed drops, down to 360p, and grows again once there is clearly room. This changes its size only, not the ceiling. The browser alone reacts seconds late, and the video falls behind.
 - Size limits apply to the shorter side, so upright phone video stays sharp.

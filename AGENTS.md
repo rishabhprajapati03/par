@@ -22,6 +22,8 @@ Browser video calls for up to ten people. Next.js 16, React 19, strict TypeScrip
 
 Read [DEVELOPMENT.md](DEVELOPMENT.md) before changing signaling, media or quality. It has the file map, call flow, settings and test commands. [DEPLOYMENT.md](DEPLOYMENT.md) covers hosting. [PLAN.md](PLAN.md) lists decisions and open work.
 
+Branches: `v1` is the live version and gets fixes only. New features are for v2 and start on `dev`.
+
 ## Commands
 
 | Task                                   | Command                        |
