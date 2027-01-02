@@ -40,7 +40,7 @@ Use npm. Stop every server you start.
 ## Never
 
 - Log or send elsewhere: SDP, ICE candidates, invitations, names, keys or tokens.
-- Record media, or store room details. The only exception is the session storage entry in `lib/rejoin.ts`, which is cleared on leaving.
+- Record media, or store room details. The only exception is the session storage entry in `lib/rejoin.ts`, which is cleared on leaving. `lib/remember.ts` may keep only the person's own name and device choices.
 - Send chat text to the server.
 - Send the relay's API key to a browser, or its password to anyone the host has not approved.
 - Run more than one rooms server process, or move the registry out of it.

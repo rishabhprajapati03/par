@@ -4,7 +4,14 @@ export default defineConfig({
   // Each project needs a server that runs in the matching mode.
   projects: [
     { name: "rooms", testIgnore: "**/manual.spec.ts" },
-    { name: "manual", testIgnore: ["**/call.spec.ts", "**/install.spec.ts"] },
+    {
+      name: "manual",
+      testIgnore: [
+        "**/call.spec.ts",
+        "**/install.spec.ts",
+        "**/devices.spec.ts",
+      ],
+    },
   ],
   workers: 1,
   timeout: 45000,

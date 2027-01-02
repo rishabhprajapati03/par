@@ -3,12 +3,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ManualSession } from "@/lib/manual";
 import { rejoin } from "@/lib/rejoin";
+import { remember } from "@/lib/remember";
 import { parseInvite, Session } from "@/lib/session";
 import { Call } from "./Call";
 import { Exchange } from "./Exchange";
 import { Header } from "./Header";
 import { useCapture } from "./hooks";
 import { Inputs, Lens, Notice } from "./Preview";
+import { MicCheck, SoundChoice } from "./SoundChoice";
 
 export default function Room({
   signalOrigin,
@@ -29,6 +31,7 @@ export default function Room({
   const [mode, setMode] = useState<"create" | "join">();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [known, know] = useState(false);
   const [error, setError] = useState("");
   const initial = useRef(false);
   const leaving = useRef(false);
@@ -57,6 +60,11 @@ export default function Room({
         s instanceof Session;
       history.replaceState(null, "", "/call");
       queueMicrotask(() => {
+        const me = remember.load();
+        media.microphone = me.microphone ?? "";
+        media.speaker = me.speaker ?? "";
+        setName(me.name ?? "");
+        know(!!Object.keys(me).length);
         if (back) {
           const { devices, token } = saved;
           asked.current = true;
@@ -224,6 +232,7 @@ export default function Room({
                   const display = name.trim();
                   if (!/^[\p{L}\p{M}\p{N} ._'-]{1,40}$/u.test(display))
                     return setError("Use only letters, numbers and spaces.");
+                  remember.save({ name: display });
                   if (!media.busy) media.dismiss();
                   // Cameras that are still starting join the call when ready.
                   void s.enter(display, code);
@@ -252,6 +261,24 @@ export default function Room({
                       ? "Next, you’ll get a code to send back to the host."
                       : "The host will let you in."}
                 </p>
+                <MicCheck media={media} />
+                <SoundChoice media={media} />
+                {known && (
+                  <p className="sub">
+                    Your name and choices are saved on this device.{" "}
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        remember.clear();
+                        setName("");
+                        know(false);
+                      }}
+                    >
+                      Forget them
+                    </button>
+                  </p>
+                )}
               </form>
             ) : (
               <div>

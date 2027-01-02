@@ -1029,6 +1029,42 @@ footer a:hover {
 .person > :first-child {
   flex: 1;
 }
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 600;
+}
+.pick select {
+  min-width: 0;
+  max-width: 62%;
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--raised);
+  text-overflow: ellipsis;
+}
+.hearing {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.hearing > i {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--raised);
+}
+.hearing b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.1s linear;
+}
 .sheet select {
   margin-left: auto;
   padding: 6px 10px;

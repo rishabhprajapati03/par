@@ -277,3 +277,141 @@ it("stops a late second camera when the user leaves during a retry", async () =>
     vi.unstubAllGlobals();
   }
 });
+
+function sounds() {
+  const device = (kind: string, deviceId: string, groupId = deviceId) => ({
+    kind,
+    deviceId,
+    groupId,
+    label: deviceId,
+  });
+  const builtIn = [
+    device("audioinput", "default"),
+    device("audioinput", "laptop"),
+    device("audiooutput", "laptop-out", "laptop"),
+    device("videoinput", "cam"),
+  ];
+  let devices = builtIn;
+  const opened: string[] = [];
+  const mics: {
+    enabled: boolean;
+    readyState: string;
+    stop: () => void;
+    onended?: () => void;
+  }[] = [];
+  const get = vi.fn(async ({ audio, video }: MediaStreamConstraints) => {
+    const wanted = (audio as MediaTrackConstraints).deviceId as
+      { ideal: string } | undefined;
+    opened.push(wanted?.ideal ?? "automatic");
+    const track = () => {
+      const t = {
+        enabled: true,
+        readyState: "live",
+        label: "",
+        getSettings: () => ({ deviceId: "cam" }),
+        stop: vi.fn(() => void (t.readyState = "ended")),
+      };
+      return t;
+    };
+    const mic = track();
+    mics.push(mic);
+    return {
+      getTracks: () => [mic],
+      getAudioTracks: () => [mic],
+      getVideoTracks: () => (video ? [track()] : []),
+    } as unknown as MediaStream;
+  });
+  vi.stubGlobal("navigator", {
+    mediaDevices: { getUserMedia: get, enumerateDevices: async () => devices },
+  });
+  vi.useFakeTimers();
+  const media = new Capture(() => {});
+  return {
+    media,
+    opened,
+    mics,
+    get,
+    change: async (...extra: ReturnType<typeof device>[]) => {
+      devices = [...builtIn, ...extra];
+      media.plugged();
+      await vi.advanceTimersByTimeAsync(600);
+    },
+    device,
+    done: () => {
+      media.stop();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+it("follows earphones, keeps a muted microphone muted, and ignores a webcam", async () => {
+  const { media, opened, mics, change, device, done } = sounds();
+  try {
+    await media.start(true);
+    expect(media.microphones.map((d) => d.deviceId)).toEqual(["laptop"]);
+    await media.toggle("mic");
+    await change(
+      device("audioinput", "buds"),
+      device("audiooutput", "buds-out", "buds"),
+    );
+    expect(opened).toEqual(["automatic", "buds"]);
+    expect(media.speaker).toBe("buds-out");
+    expect(media.tracks.mic?.enabled).toBe(false);
+    expect(mics[0].stop).toHaveBeenCalledOnce();
+
+    await change();
+    expect(opened.at(-1)).toBe("automatic");
+    expect(media).toMatchObject({ microphone: "", speaker: "", busy: false });
+    expect(media.tracks.mic?.enabled).toBe(false);
+
+    await change(
+      device("audioinput", "webcam-mic", "webcam"),
+      device("videoinput", "webcam"),
+    );
+    expect(opened).toHaveLength(3);
+  } finally {
+    done();
+  }
+});
+it("goes on with another microphone when the one in use disappears", async () => {
+  const { media, mics, get, done } = sounds();
+  try {
+    await media.start(true);
+    await media.listen("laptop");
+    mics[1].readyState = "ended";
+    mics[1].onended!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(media.tracks.mic).toBe(mics[2]);
+    expect(media.message).toBe("");
+
+    get.mockRejectedValueOnce(new DOMException("Gone", "NotFoundError"));
+    mics[2].readyState = "ended";
+    mics[2].onended!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(media.tracks.mic).toBeUndefined();
+    expect(media.message).toMatch(/microphone was disconnected/);
+    expect(media.busy).toBe(false);
+  } finally {
+    done();
+  }
+});
+it("drops a microphone that opens after leaving", async () => {
+  const { media, mics, get, done } = sounds();
+  try {
+    await media.start(true);
+    const late = get.getMockImplementation()!;
+    const wait = Promise.withResolvers<void>();
+    get.mockImplementationOnce(async (options) => {
+      await wait.promise;
+      return late(options);
+    });
+    const choosing = media.listen("laptop");
+    media.stop();
+    wait.resolve();
+    await choosing;
+    expect(mics[1].stop).toHaveBeenCalled();
+    expect(media.tracks).toEqual({});
+  } finally {
+    done();
+  }
+});

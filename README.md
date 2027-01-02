@@ -10,6 +10,7 @@ Private video calls in the browser for up to ten people. No app, account or data
 - **Chat, reactions and raised hands.**
 - **Calls that survive interruptions.** Only the red button ends a call, and it asks first. Refresh the page or switch apps, then return to the same call. The host has ten minutes to come back and a guest has two.
 - **Opens like an app.** Select **Install app** on the home page to add Gossip to a phone or computer. This is optional.
+- **Quick to start.** Your name, microphone and speaker are remembered on your device, until you select **Forget them**.
 - **Small window.** Keep the call visible over other tabs and apps, where the browser supports it.
 - **Private by design.** Video, voice, screens and chat go directly between people, or through an encrypted relay when a network blocks that. The server only connects them and stores nothing.
 

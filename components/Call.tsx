@@ -440,7 +440,14 @@ export function Call({
       )}
       {callers.map(
         ([id, p]) =>
-          p.remote.mic && <Sound key={id} track={p.remote.mic} muted={muted} />,
+          p.remote.mic && (
+            <Sound
+              key={id}
+              track={p.remote.mic}
+              muted={muted}
+              speaker={media.speaker}
+            />
+          ),
       )}
       {sheet && <div className="shade" onClick={() => open(undefined)} />}
       {sheet === "more" && (

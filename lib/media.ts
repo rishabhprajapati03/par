@@ -29,6 +29,7 @@ const constraints = (height: number) => ({
 });
 export const opposite = (s: Side) => (s === "front" ? "rear" : "front");
 const oneCamera = "Only one camera can be on. Use Flip to change cameras.";
+const unplugged = "Your microphone was disconnected. Turn it on again.";
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 // Some phones open a second camera but never deliver its picture.
 async function delivers(track: MediaStreamTrack) {
@@ -61,6 +62,13 @@ export class Capture {
   single = false;
   message = "";
   quality: Quality = "Auto";
+  // Every microphone and speaker, and the ones in use. Empty leaves the choice
+  // to the device.
+  microphones: MediaDeviceInfo[] = [];
+  speakers: MediaDeviceInfo[] = [];
+  microphone = "";
+  speaker = "";
+  private plugTimer?: ReturnType<typeof setTimeout>;
   private autoHeight = 720;
   private muteTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
@@ -166,6 +174,7 @@ export class Capture {
     this.generation++;
     for (const s of [...sides, "mic", "screen"] as const) this.release(s);
     this.lost.clear();
+    clearTimeout(this.plugTimer);
     this.single = false;
     this.autoHeight = 720;
     this.devices = [];
@@ -194,6 +203,12 @@ export class Capture {
     track.onended = () => {
       if (this.tracks[slot] !== track) return;
       this.release(slot);
+      if (slot === "mic" && !this.busy && !globalThis.document?.hidden) {
+        // Earphones were removed, so go on with the device's own microphone.
+        this.microphone = "";
+        void this.reopen(track);
+        return;
+      }
       if (globalThis.document?.hidden) {
         // Phones take the camera away from background pages. Reopen it later.
         this.lost.add(slot);
@@ -202,9 +217,7 @@ export class Capture {
         this.message = "Your camera stopped. " + this.message;
       } else
         this.message =
-          slot === "mic"
-            ? "Your microphone was disconnected. Turn it on again."
-            : "Your camera stopped. Turn it on again.";
+          slot === "mic" ? unplugged : "Your camera stopped. Turn it on again.";
       this.change();
     };
     this.change();
@@ -307,14 +320,122 @@ export class Capture {
     const inputs = await navigator.mediaDevices
       .enumerateDevices()
       .catch(() => []);
+    this.hear(inputs);
     return inputs.filter((d) => d.kind === "videoinput");
+  }
+
+  private get audio(): MediaTrackConstraints {
+    return this.microphone
+      ? { ...voice, deviceId: { ideal: this.microphone } }
+      : voice;
+  }
+
+  // Browsers also list the device's own choice, and list everything without an
+  // identity before the person allows the microphone.
+  private hear(all: MediaDeviceInfo[]) {
+    const real = (kind: MediaDeviceKind) =>
+      all.filter(
+        (d) =>
+          d.kind === kind &&
+          !["", "default", "communications"].includes(d.deviceId),
+      );
+    this.microphones = real("audioinput");
+    this.speakers = real("audiooutput");
+    const gone = (id: string, list: MediaDeviceInfo[]) =>
+      !!id && !list.some((d) => d.deviceId === id);
+    if (gone(this.speaker, this.speakers)) this.speaker = "";
+    if (!gone(this.microphone, this.microphones)) return false;
+    this.microphone = "";
+    return true;
+  }
+
+  // Something was connected or removed. Several events arrive at once.
+  plugged() {
+    clearTimeout(this.plugTimer);
+    this.plugTimer = setTimeout(() => void this.adjust(), 500);
+  }
+
+  private async adjust() {
+    if (this.busy) return this.plugged();
+    const g = this.generation;
+    const before = this.microphones;
+    if (!before.length) return;
+    const all = await navigator.mediaDevices
+      .enumerateDevices()
+      .catch(() => undefined);
+    if (!all || g !== this.generation) return;
+    if (this.busy) return this.plugged();
+    const removed = this.hear(all);
+    // A webcam has a microphone too, but earphones are what people connect to
+    // talk.
+    const added = this.microphones.find(
+      (d) =>
+        !before.some((b) => b.deviceId === d.deviceId) &&
+        !all.some(
+          (c) =>
+            c.kind === "videoinput" && !!c.groupId && c.groupId === d.groupId,
+        ),
+    );
+    if (added) {
+      this.microphone = added.deviceId;
+      this.speaker =
+        this.speakers.find((d) => d.groupId && d.groupId === added.groupId)
+          ?.deviceId ?? "";
+    }
+    if ((added || removed) && this.tracks.mic) await this.reopen();
+    else this.change();
+  }
+
+  async listen(id: string) {
+    if (this.busy) return;
+    this.microphone = id;
+    if (this.tracks.mic) await this.reopen();
+    else this.change();
+  }
+
+  play(id: string) {
+    this.speaker = id;
+    this.change();
+  }
+
+  // Changes the microphone without a gap, and keeps a muted one muted.
+  private async reopen(old = this.tracks.mic) {
+    if (!old) return;
+    const g = this.generation;
+    this.busy = true;
+    this.change();
+    // An iPhone ends the old one by itself when the next one opens.
+    const ended = old.onended;
+    old.onended = null;
+    try {
+      const next = (
+        await this.get({ audio: this.audio }, g)
+      ).getAudioTracks()[0];
+      next.enabled = old.enabled;
+      old.stop();
+      this.attach("mic", next);
+    } catch {
+      if (g !== this.generation) return;
+      if (old.readyState === "ended" || this.tracks.mic !== old) {
+        this.release("mic");
+        this.message = unplugged;
+      } else {
+        old.onended = ended;
+        this.message = "Couldn’t use that microphone.";
+      }
+    } finally {
+      if (g === this.generation) {
+        this.busy = false;
+        this.change();
+      }
+    }
   }
 
   private async initialStream(g: number): Promise<MediaStream> {
     try {
       return await this.get(
         {
-          audio: voice,
+          audio: this.audio,
           video: {
             ...constraints(this.height),
             facingMode: { ideal: "user" },
@@ -526,7 +647,7 @@ export class Capture {
         else
           this.attach(
             slot,
-            (await this.get({ audio: voice }, g)).getAudioTracks()[0],
+            (await this.get({ audio: this.audio }, g)).getAudioTracks()[0],
           );
       } else if (track && !swap) {
         this.release(slot);

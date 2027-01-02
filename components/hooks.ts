@@ -12,9 +12,14 @@ export function useCapture() {
     const back = () => {
       if (!document.hidden) void media.recover();
     };
+    const plugged = () => media.plugged();
+    // Missing on pages that are not secure.
+    const { mediaDevices } = navigator;
+    mediaDevices?.addEventListener?.("devicechange", plugged);
     window.addEventListener("pagehide", stop);
     document.addEventListener("visibilitychange", back);
     return () => {
+      mediaDevices?.removeEventListener?.("devicechange", plugged);
       document.removeEventListener("visibilitychange", back);
       window.removeEventListener("pagehide", stop);
       stop();

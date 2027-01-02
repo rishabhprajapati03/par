@@ -623,9 +623,10 @@ test("shares the link, chimes, stays awake, warns before closing and confirms le
       },
     });
     window.AudioContext = class extends AudioContext {
-      constructor() {
-        super();
+      // The microphone check uses sound too, but only the chime has a volume.
+      createGain() {
         log.chimes++;
+        return super.createGain();
       }
     };
   });

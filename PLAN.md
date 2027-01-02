@@ -87,10 +87,12 @@ The owner decided on 2027-01-02 to skip surviving a restart. Requests prevent sl
 
 ### Phase 19. Devices and a faster start
 
-- [ ] Choose the microphone, and the speaker where the browser allows it
-- [ ] Switch by itself when earphones are connected or removed
-- [ ] Show that the microphone hears you before joining
-- [ ] Remember the name and device choices on this device, with a way to forget them
+- [x] Choose the microphone, and the speaker where the browser allows it
+- [x] Switch by itself when earphones are connected or removed
+- [x] Show that the microphone hears you before joining
+- [x] Remember the name and device choices on this device, with a way to forget them
+
+- [ ] Check wired and wireless earphones on real phones (owner)
 
 Done when a second call needs one tap, and earphones work without leaving the call.
 

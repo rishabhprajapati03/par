@@ -31,11 +31,13 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 | `lib/media.ts`                     | Cameras, microphone and screen sharing on this device                             |
 | `lib/quality.ts`                   | Bitrate and size limits for video, screens and voice                              |
 | `lib/rejoin.ts`                    | The entry that lets a refreshed tab return to its call                            |
+| `lib/remember.ts`                  | The name, microphone and speaker that this device remembers                       |
 | `lib/manual.ts`, `lib/exchange.ts` | Manual mode, and its link and reply code format                                   |
 | `components/Room.tsx`              | The `/call` page: name form, waiting, ended                                       |
 | `components/Call.tsx`              | The call screen. Its parts are in `Tile`, `Sheets`, `Status`, `Chat`, `Invite`    |
 | `app/manifest.ts`, `lib/brand.ts`  | The installed app: name, colors and icons. The icons are in `public/`             |
 | `components/Install.tsx`           | The **Install app** button, and the steps for iPhones                             |
+| `components/SoundChoice.tsx`       | Microphone and speaker choice, and the check before a call                        |
 | `lib/layout.ts`                    | Where every window goes: grid, enlarged window, and how much of a picture to crop |
 | `components/Preview.tsx`           | Video element, own preview, device buttons and messages                           |
 | `components/hooks.ts`, `Pip.ts`    | Device ownership, screen lock, speaker detection, small window                    |
@@ -59,6 +61,8 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 **Installed app.** The site can be installed, and then opens from an icon without the browser's bars. It is the same site, so an update needs no new installation. There is no service worker, so it does not open offline. `Install.tsx` runs on every page, because the browser offers installation only once per page load and the person may open the home page later. iPhones make no such offer, so the button shows the steps instead. Android can open call links in the app. iPhones open them in the browser, so people paste the link or code into the app. Closing the app is like closing a tab: the person cannot return to the same place.
 
 **Late permission results.** A person can leave while the browser is still asking for the camera. `lib/media.ts` numbers each attempt and stops any track that arrives for an old one.
+
+**Microphone and speaker.** People can choose both before and during a call, where the browser lists more than one. When earphones with a microphone are connected, `plugged` in `lib/media.ts` changes to them, and back when they are removed. A webcam’s microphone is ignored. Only choices people make themselves are remembered.
 
 **Manual mode.** The host's link and the guest's reply code each hold a compressed connection description. They expire after ten minutes. There is no rejoining.
 
@@ -210,6 +214,7 @@ Simulated cameras cannot show how a phone behaves. Before a release, try an iPho
 
 - One camera, then both, then **Flip**, in portrait and landscape
 - Switching apps for two minutes, refreshing, and **Small window**
+- Connecting and removing wired and wireless earphones during a call
 - Sound, dragging the small view, and that the screen stays awake
 - Denied permission, and a call of at least ten minutes to check heat
 - Groups of three, five and ten people
@@ -225,7 +230,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for setup, updates and fixing calls that do n
 
 - **What the server sees:** names, codes, keys, network addresses and connection setup messages. It keeps them in memory only. It never receives media or chat.
 - **What the relay sees:** the network addresses of people who need it, and how much they send. Media and chat pass through encrypted.
-- **What a browser keeps:** the rejoin entry in session storage. Anyone using the same open tab could return to the call.
+- **What a browser keeps:** the rejoin entry in session storage. Anyone using the same open tab could return to the call. The name, microphone and speaker stay in local storage until the person selects **Forget them**.
 - **Do not log** setup messages (SDP and ICE), links, names, keys or `Authorization` headers, in the app or in a proxy.
 - **Codes can be guessed,** so the host's approval is the real protection. Names are not verified. If a link leaks, end the call and start another.
 - **People in a call** can learn each other's network addresses and can record what they receive. WebRTC encrypts media in transit.

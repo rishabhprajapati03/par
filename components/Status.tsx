@@ -7,9 +7,12 @@ import { weak } from "@/lib/quality";
 export function Sound({
   track,
   muted,
+  speaker,
 }: {
   track: MediaStreamTrack;
   muted: boolean;
+  // Empty for the device's own choice.
+  speaker: string;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [blocked, set] = useState(false);
@@ -21,6 +24,10 @@ export function Sound({
       el.srcObject = null;
     };
   }, [track]);
+  useEffect(() => {
+    // The sound goes on from the last one if this one just disappeared.
+    void audio.current?.setSinkId?.(speaker).catch(() => {});
+  }, [speaker]);
   return (
     <>
       <audio muted={muted} ref={audio} autoPlay />

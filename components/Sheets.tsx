@@ -17,6 +17,7 @@ import { emojis } from "@/lib/protocol";
 import type { Session } from "@/lib/session";
 import type { usePip } from "./Pip";
 import { label } from "./Preview";
+import { SoundChoice } from "./SoundChoice";
 
 const names: Record<Quality, string> = {
   Auto: "Auto",
@@ -104,6 +105,7 @@ export function More({
           {pip.active ? "Close small window" : "Small window"}
         </button>
       )}
+      <SoundChoice media={media} />
       <label>
         Video quality
         <select
