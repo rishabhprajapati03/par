@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Share2 } from "lucide-react";
 import { maxPeople } from "@/lib/protocol";
+import { notifyWaiting } from "@/lib/notify";
 import type { Session } from "@/lib/session";
 
 // Two short notes. Browsers without Web Audio still show the prompt.
@@ -33,6 +34,7 @@ export function JoinRequest({
     // Turning sound back on must not replay an earlier request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
+  useEffect(() => (request ? notifyWaiting() : undefined), [request]);
   if (!request) return null;
   return (
     <div key={request} className="knock" role="alert">
@@ -70,7 +72,9 @@ export function Invite({ session: s }: { session: Session }) {
     <div className="share">
       <h2>Invite people</h2>
       <p className="sub">
-        Up to {maxPeople - 1} people can join. You let each one in.
+        {s.locked
+          ? "This call is locked. Unlock it in the people list first."
+          : `Up to ${maxPeople - 1} people can join. You let each one in.`}
       </p>
       <input
         className="field"

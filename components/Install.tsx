@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useSyncExternalStore } from "react";
 import { Download, Share, SquarePlus } from "lucide-react";
+import { onApplePhone } from "@/lib/device";
 
 type InstallPrompt = Event & { prompt: () => Promise<unknown> };
 let offer: InstallPrompt | undefined;
@@ -26,12 +27,8 @@ function subscribe(changed: () => void) {
 function way() {
   if (matchMedia("(display-mode: standalone)").matches) return "";
   if (offer) return "prompt";
-  // iPhones and iPads can install, but only from their own menu. An iPad says
-  // it is a Mac, and no Mac has a touch screen.
-  const apple =
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  return apple ? "steps" : "";
+  // iPhones and iPads can install, but only from their own menu.
+  return onApplePhone() ? "steps" : "";
 }
 // Loads this file on every page, so that no offer is missed.
 export function InstallOffer() {

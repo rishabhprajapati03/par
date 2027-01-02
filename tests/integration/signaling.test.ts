@@ -125,6 +125,20 @@ it("protects approval, rejects a wrong guest token, resumes with new epoch and d
   expect((await auth(await connect(), room, host)).type).toBe("unavailable");
 }, 20000);
 
+it("locks a room against new people, until the host unlocks it", async () => {
+  const { room, host } = await create();
+  const a = await connect();
+  await auth(a, room, host);
+  for (const locked of [true, false]) {
+    const confirmed = next(a);
+    write(a, { type: "lock", locked });
+    expect(await confirmed).toEqual({ type: "lock", locked });
+    const guest = await connect();
+    expect((await auth(guest, room, invite)).type).toBe(
+      locked ? "locked" : "waiting",
+    );
+  }
+});
 it("answers a wake request and accepts keep-alive messages", async () => {
   const res = await fetch(origin + "/wake");
   expect(res.status).toBe(204);

@@ -332,3 +332,56 @@ it("lets only the host remove a guest, who must then ask again", () => {
   const again = join();
   expect(again.send).toHaveBeenLastCalledWith({ type: "waiting" });
 });
+
+it("locks out new people only, and tells the host again after a refresh", () => {
+  const { rooms, room, a, join } = setup();
+  const admit = (session: string) => {
+    const guest = join("guest", session);
+    const { request } = rooms.rooms.get(room)!.guests.get(session)!;
+    rooms.handle(a, { type: "decision", request, allow: true });
+    return guest;
+  };
+  const first = admit("b".repeat(48));
+  rooms.handle(a, { type: "lock", locked: true });
+  expect(a.send).toHaveBeenLastCalledWith({ type: "lock", locked: true });
+  const late = join("guest", "c".repeat(48));
+  expect(late.send).toHaveBeenCalledExactlyOnceWith({ type: "locked" });
+  expect(late.close).toHaveBeenCalled();
+  // Someone who lost their connection is not new.
+  rooms.disconnect(first);
+  const back = join("guest", "b".repeat(48));
+  expect(back.send).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "start" }),
+  );
+  rooms.disconnect(a);
+  const host = join(rooms.rooms.get(room)!.hostToken);
+  expect(host.send).toHaveBeenLastCalledWith({ type: "lock", locked: true });
+  rooms.handle(host, { type: "lock", locked: false });
+  expect(join("guest", "d".repeat(48)).send).toHaveBeenLastCalledWith({
+    type: "waiting",
+  });
+  // A guest has no say in this.
+  rooms.handle(back, { type: "lock", locked: true });
+  expect(back.close).toHaveBeenCalled();
+  expect(rooms.rooms.get(room)!.locked).toBe(false);
+});
+it("lets only the host mute, and only within their own pair", () => {
+  const { rooms, room, a, join } = setup();
+  const guests = ["b", "c"].map((letter) => {
+    const guest = join("guest", letter.repeat(48));
+    const { request } = rooms.rooms.get(room)!.guests.get(letter.repeat(48))!;
+    rooms.handle(a, { type: "decision", request, allow: true });
+    return guest;
+  });
+  const muted = (ch: (typeof guests)[0]) =>
+    ch.send.mock.calls.filter(([m]) => m.type === "mute").length;
+  rooms.handle(a, { type: "mute", epoch: 1 });
+  expect(guests.map(muted)).toEqual([1, 0]);
+  // Epoch 3 is the pair of both guests, which the host is not part of.
+  rooms.handle(a, { type: "mute", epoch: 3 });
+  rooms.handle(a, { type: "mute", epoch: 99 });
+  expect(guests.map(muted)).toEqual([1, 0]);
+  rooms.handle(guests[1], { type: "mute", epoch: 3 });
+  expect(guests.map(muted)).toEqual([1, 0]);
+  expect(guests[1].close).toHaveBeenCalled();
+});

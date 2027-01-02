@@ -23,6 +23,7 @@ type Room = {
   expires: number;
   deadline: number;
   host?: Member;
+  locked?: boolean;
   epoch: number;
   // Access to the relay, for approved people only.
   relay?: Awaited<ReturnType<typeof relay>>;
@@ -207,8 +208,17 @@ export class Rooms {
       if (!host && (msg.token !== "guest" || !r.host)) return deny();
       const old = host ? r.host : r.guests.get(msg.session);
       if (old && old.session !== msg.session) return deny();
-      if (!host && !old && r.guests.size >= maxPeople - 1) {
-        ch.send({ type: "full" });
+      // Someone who was already let in, or is waiting, may still return.
+      const refused =
+        !host &&
+        !old &&
+        (r.locked
+          ? "locked"
+          : r.guests.size >= maxPeople - 1
+            ? "full"
+            : undefined);
+      if (refused) {
+        ch.send({ type: refused });
         ch.close();
         return;
       }
@@ -232,6 +242,7 @@ export class Rooms {
       if (member.approved) this.connect(r, member);
       else ch.send({ type: "waiting" });
       if (host || !member.approved) this.pending(r);
+      if (host && r.locked) ch.send({ type: "lock", locked: true });
       return;
     }
     if (!current || msg.type === "auth") return deny();
@@ -243,11 +254,17 @@ export class Rooms {
     if (msg.type === "leave") {
       if (host) this.finish(id, r);
       else this.removeGuest(r, member);
-    } else if (msg.type === "remove") {
+    } else if (msg.type === "remove" || msg.type === "mute") {
       if (!host) return deny();
       const pair = r.pairs.get(msg.epoch);
       const guest = pair?.includes(member) && pair.find((p) => p !== member);
-      if (guest) this.removeGuest(r, guest, "removed");
+      if (!guest) return;
+      if (msg.type === "mute") guest.channel?.send({ type: "mute" });
+      else this.removeGuest(r, guest, "removed");
+    } else if (msg.type === "lock") {
+      if (!host) return deny();
+      r.locked = msg.locked;
+      ch.send(msg);
     } else if (msg.type === "decision") {
       if (!host) return deny();
       const guest = [...r.guests.values()].find(

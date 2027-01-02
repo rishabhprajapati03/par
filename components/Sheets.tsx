@@ -1,8 +1,12 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import {
+  Bell,
   Eye,
   EyeOff,
   Hand,
+  Lock,
+  LockOpen,
   MicOff,
   PictureInPicture2,
   UserMinus,
@@ -13,6 +17,7 @@ import {
 } from "lucide-react";
 import { modes, opposite } from "@/lib/media";
 import type { Capture, Quality } from "@/lib/media";
+import { allow, canOffer } from "@/lib/notify";
 import { emojis } from "@/lib/protocol";
 import type { Session } from "@/lib/session";
 import type { usePip } from "./Pip";
@@ -131,8 +136,26 @@ export function People({
   session: Session;
   media: Capture;
 }) {
+  const [offer, set] = useState(canOffer);
   return (
     <section className="sheet" aria-label="People in this call">
+      {s.invite && (
+        <button
+          aria-pressed={s.locked}
+          onClick={() => s.send({ type: "lock", locked: !s.locked })}
+        >
+          {s.locked ? <Lock /> : <LockOpen />}
+          {s.locked ? "Unlock call" : "Lock call"}
+          <small className="sub">
+            {s.locked ? "Nobody new can join" : "Stop new people joining"}
+          </small>
+        </button>
+      )}
+      {s.invite && offer && (
+        <button onClick={() => void allow().then(() => set(false))}>
+          <Bell /> Notify me when someone waits
+        </button>
+      )}
       <div className="person">
         <span className="truncate">You</span>
         {s.hand && <span>✋</span>}
@@ -146,6 +169,15 @@ export function People({
           </span>
           {p.peer.raised && <span>✋</span>}
           {p.status === "Connected" && !p.remote.mic && <MicOff size={18} />}
+          {s.invite && p.status === "Connected" && p.remote.mic && (
+            <button
+              className="calm"
+              aria-label={"Mute " + p.name}
+              onClick={() => s.send({ type: "mute", epoch: id })}
+            >
+              <MicOff size={18} /> Mute
+            </button>
+          )}
           {s.invite && (
             <button
               aria-label={"Remove " + p.name}

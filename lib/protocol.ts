@@ -33,6 +33,7 @@ export const chat = z.strictObject({
   type: z.literal("chat"),
   text: z.string().trim().min(1).max(500),
 });
+const lock = z.strictObject({ type: z.literal("lock"), locked: z.boolean() });
 const signals = [
   z.strictObject({ type: z.literal("description"), ...base, description }),
   z.strictObject({ type: z.literal("candidate"), ...base, candidate }),
@@ -67,12 +68,17 @@ export const message = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("alive") }),
   // The host removes the guest on the other end of this pair.
   z.strictObject({ type: z.literal("remove"), ...base }),
+  // The host turns off the microphone of the guest on the other end. Only the
+  // guest can turn it on again.
+  z.strictObject({ type: z.literal("mute"), ...base }),
+  // While a call is locked, nobody new can ask to join.
+  lock,
   ...signals,
 ]);
 export type ClientMessage = z.infer<typeof message>;
 export type Signal = Exclude<
   Extract<ClientMessage, { epoch: number }>,
-  { type: "remove" }
+  { type: "remove" | "mute" }
 >;
 const ice = z.strictObject({
   urls: z.array(z.string().max(512)).max(16),
@@ -101,8 +107,18 @@ export const serverMessage = z.discriminatedUnion("type", [
     type: z.literal("offline"),
     epoch: base.epoch.optional(),
   }),
+  // Confirms the lock to the host, also after the host returns.
+  lock,
   z.strictObject({
-    type: z.enum(["unavailable", "full", "removed", "ended", "declined"]),
+    type: z.enum([
+      "unavailable",
+      "full",
+      "locked",
+      "removed",
+      "ended",
+      "declined",
+      "mute",
+    ]),
   }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessage>;

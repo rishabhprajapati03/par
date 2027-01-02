@@ -10,6 +10,7 @@ export default defineConfig({
         "**/call.spec.ts",
         "**/install.spec.ts",
         "**/devices.spec.ts",
+        "**/host.spec.ts",
       ],
     },
   ],

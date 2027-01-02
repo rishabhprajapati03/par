@@ -1081,6 +1081,15 @@ footer a:hover {
   color: var(--problem);
   font-size: 13px;
 }
+.person .calm {
+  background: var(--raised);
+  color: var(--ink);
+}
+.sheet > button > small {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+}
 .badge {
   position: absolute;
   top: -4px;

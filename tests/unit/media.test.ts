@@ -415,3 +415,20 @@ it("drops a microphone that opens after leaving", async () => {
     done();
   }
 });
+it("lets the host mute, but never turns a microphone on", async () => {
+  const { media, done } = sounds();
+  try {
+    await media.start(true);
+    media.silence();
+    expect(media.tracks.mic?.enabled).toBe(false);
+    expect(media.message).toBe("The host muted you.");
+    media.dismiss();
+    media.silence();
+    expect(media.tracks.mic?.enabled).toBe(false);
+    expect(media.message).toBe("");
+    await media.toggle("mic");
+    expect(media.tracks.mic?.enabled).toBe(true);
+  } finally {
+    done();
+  }
+});

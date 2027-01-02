@@ -58,6 +58,8 @@ export class Session {
   other = "";
   started = 0;
   closes = 0;
+  // Nobody new can ask to join. Only the host knows and changes this.
+  locked = false;
   // Whether the same link lets someone return after leaving.
   readonly lasting: boolean = true;
   private reacted = 0;
@@ -341,6 +343,13 @@ export class Session {
         );
       case "full":
         return this.end("This call is full.");
+      case "locked":
+        return this.end("The host locked this call, so nobody new can join.");
+      case "lock":
+        this.locked = m.locked;
+        break;
+      case "mute":
+        return this.media.silence();
       case "removed":
         return this.end("The host removed you from the call.");
       case "reaction": {
@@ -470,6 +479,7 @@ export class Session {
     this.socket = undefined;
     this.auth = undefined;
     this.invite = "";
+    this.locked = false;
     this.other = "";
     this.remote = {};
     if (!this.participants.size) this.peer?.close();

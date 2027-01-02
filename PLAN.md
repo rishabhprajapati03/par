@@ -98,9 +98,9 @@ Done when a second call needs one tap, and earphones work without leaving the ca
 
 ### Phase 20. Host controls
 
-- [ ] Lock the call, so that nobody else can ask to join
-- [ ] Mute someone. They can turn their own microphone on again
-- [ ] Show a notification when someone waits while the host uses another tab, if the host allows it
+- [x] Lock the call, so that nobody else can ask to join
+- [x] Mute someone. They can turn their own microphone on again
+- [x] Show a notification when someone waits while the host uses another tab, if the host allows it
 
 Done when a host can run a call with ten people without interruptions.
 

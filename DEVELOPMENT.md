@@ -58,7 +58,9 @@ In rooms mode, the **rooms server** ([server.ts](server.ts)) introduces people t
 
 **Free hosting.** Every page requests `/wake`, which starts a sleeping server, and repeats it every five minutes while the page is visible or a call page is open. Open rooms also send a message every four minutes. A browser waits up to two minutes for the server to start.
 
-**Installed app.** The site can be installed, and then opens from an icon without the browser's bars. It is the same site, so an update needs no new installation. There is no service worker, so it does not open offline. `Install.tsx` runs on every page, because the browser offers installation only once per page load and the person may open the home page later. iPhones make no such offer, so the button shows the steps instead. Android can open call links in the app. iPhones open them in the browser, so people paste the link or code into the app. Closing the app is like closing a tab: the person cannot return to the same place.
+**Installed app.** The site can be installed, and then opens from an icon without the browser's bars. It is the same site, so an update needs no new installation. It does not open offline: the only service worker, `public/sw.js`, shows notifications and keeps no pages. `Install.tsx` runs on every page, because the browser offers installation only once per page load and the person may open the home page later. iPhones make no such offer, so the button shows the steps instead. Android can open call links in the app. iPhones open them in the browser, so people paste the link or code into the app. Closing the app is like closing a tab: the person cannot return to the same place.
+
+**Host controls.** In the people list the host can lock the call, mute someone or remove them. The server checks that the request comes from the host. While a call is locked, people who were already let in can still return. Muting asks the guest’s browser to turn the microphone off, and only the guest can turn it on again. If the host allows notifications, one appears when someone asks to join while the host uses another tab. It contains no name. iPhones pause pages in the background, so they do not offer this.
 
 **Late permission results.** A person can leave while the browser is still asking for the camera. `lib/media.ts` numbers each attempt and stops any track that arrives for an old one.
 
@@ -214,6 +216,7 @@ Simulated cameras cannot show how a phone behaves. Before a release, try an iPho
 
 - One camera, then both, then **Flip**, in portrait and landscape
 - Switching apps for two minutes, refreshing, and **Small window**
+- As the host on Android: the notification while using another app
 - Connecting and removing wired and wireless earphones during a call
 - Sound, dragging the small view, and that the screen stays awake
 - Denied permission, and a call of at least ten minutes to check heat

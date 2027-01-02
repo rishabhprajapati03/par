@@ -386,6 +386,15 @@ export class Capture {
     else this.change();
   }
 
+  // The host muted this person, who can turn the microphone on again.
+  silence() {
+    const { mic } = this.tracks;
+    if (!mic?.enabled) return;
+    mic.enabled = false;
+    this.message = "The host muted you.";
+    this.change();
+  }
+
   async listen(id: string) {
     if (this.busy) return;
     this.microphone = id;
