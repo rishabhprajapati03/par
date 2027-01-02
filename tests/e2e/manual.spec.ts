@@ -22,6 +22,11 @@ async function preview(tab: Page, url: string, name: string, single = false) {
     .getByText(name === "Host" ? "Start call" : "Get reply code")
     .click();
 }
+// The red button always asks first.
+async function leave(tab: Page) {
+  await tab.getByRole("button", { name: "End call" }).click();
+  await tab.getByText("Leave", { exact: true }).click();
+}
 async function sending(tab: Page) {
   return tab.evaluate(() =>
     window.pcs[0]
@@ -101,7 +106,7 @@ test("one link and reply connect two browsers without any shared server", async 
   await expect(guest.locator("video")).toHaveCount(3);
   await guest.getByText("Mute", { exact: true }).click();
   await expect(page.locator("audio")).toHaveCount(0);
-  await page.getByText("End call").click();
+  await leave(page);
   await expect(guest.getByText("Call ended")).toBeVisible();
   expect(await stopped(page)).toBe(true);
   expect(await stopped(guest)).toBe(true);
@@ -150,7 +155,7 @@ test("a guest can switch cameras after the host replies slowly", async ({
       .filter({ has: page.getByLabel("Guest · Back") })
       .locator("video"),
   ).toHaveCount(1);
-  await guest.getByText("End call").click();
+  await leave(guest);
   await expect(page.getByText("Call ended")).toBeVisible();
   await guest.close();
 });
@@ -191,6 +196,6 @@ test("phone can share a manual invite and join without granting media access", a
   await expect(guest.getByText("Connected", { exact: true })).toBeVisible();
   await expect(guest.locator("video")).toHaveCount(2);
   await expect(page.locator("audio")).toHaveCount(0);
-  await guest.getByText("End call").click();
+  await leave(guest);
   await guest.close();
 });

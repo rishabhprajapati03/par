@@ -5,11 +5,13 @@ import {
   affordable,
   budget,
   canGrow,
+  rate,
   Monitor,
   screenLimits,
   videoLimits,
   voiceLimits,
 } from "../../lib/quality";
+import { worth } from "../../lib/layout";
 function setup() {
   const rooms = new Rooms(60000, 10000, 20000);
   const invite = "guest";
@@ -180,13 +182,30 @@ it("shares one upload total between every connection", () => {
     ["360", 700],
     ["1080", 5000],
   ] as const)
-    expect(budget(quality, 2)).toBe(limit);
+    for (const cameras of [1, 2])
+      expect(budget(quality, 1080, rate(quality) * cameras)).toBe(limit);
+  // However large everyone shows it, the total stays within the limit.
   for (let connections = 2; connections < maxPeople; connections++)
     for (const cameras of [1, 2])
-      expect(
-        budget("Auto", cameras, connections) * cameras * connections,
-      ).toBeLessThanOrEqual(6000);
-  expect(budget("Auto", 2, maxPeople - 1)).toBe(333);
+      for (const size of [180, 360, 1080]) {
+        const streams = cameras * connections;
+        const each = budget("Auto", size, rate("Auto", size) * streams);
+        expect(each * streams).toBeLessThanOrEqual(6000);
+      }
+});
+it("sends small windows less, and leaves the room to a large one", () => {
+  expect(rate("Auto", 1080)).toBe(2000);
+  expect(rate("Auto", 720)).toBe(2000);
+  expect(rate("Auto", 360)).toBeLessThan(700);
+  expect(rate("360", 1080)).toBe(700);
+  // One of nine people enlarges this camera. The others show it small.
+  const demand = rate("Auto", 720) + rate("Auto", 270) * 8;
+  expect(budget("Auto", 720, demand)).toBeGreaterThan(1800);
+  // Every size that is asked for fits the window on its shorter side.
+  expect(worth({ width: 190, height: 230 }, 16 / 9)).toBe(270);
+  expect(worth({ width: 190, height: 230 }, 9 / 16)).toBe(270);
+  expect(worth({ width: 390, height: 844 }, 9 / 16, 3)).toBe(720);
+  expect(worth({ width: 1920, height: 1080 }, 16 / 9)).toBe(1080);
 });
 it("sends a smaller picture as soon as the network slows, without flicker", () => {
   expect(affordable(undefined)).toBe(1080);
@@ -207,7 +226,8 @@ it("sends a smaller picture as soon as the network slows, without flicker", () =
 });
 it("divides upload between a shared screen and the cameras", () => {
   for (let connections = 1; connections < maxPeople; connections++) {
-    const cameras = budget("Auto", 2, connections, true) * 2;
+    const demand = rate("Auto") * 2 * connections;
+    const cameras = budget("Auto", 1080, demand, true) * 2;
     const screen = screenLimits(connections).maxBitrate / 1000;
     expect((cameras + screen) * connections).toBeLessThanOrEqual(6000);
   }

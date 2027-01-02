@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SendHorizontal } from "lucide-react";
+import { MessageCircle, SendHorizontal } from "lucide-react";
 import type { Session } from "@/lib/session";
 
 export function Chat({ session: s }: { session: Session }) {
@@ -13,9 +13,11 @@ export function Chat({ session: s }: { session: Session }) {
     <section className="sheet chat" aria-label="Chat">
       <div className="messages" ref={list} aria-live="polite">
         {!messages.length && (
-          <p className="sub text-sm text-center py-6">
-            Messages go to everyone in the call and aren’t saved.
-          </p>
+          <div className="blank">
+            <MessageCircle size={28} aria-hidden />
+            <strong>No messages yet</strong>
+            <span>Everyone in the call sees them. They aren’t saved.</span>
+          </div>
         )}
         {messages.map((m) => (
           <p key={m.id} className={m.own ? "own" : undefined}>
@@ -51,5 +53,38 @@ export function Chat({ session: s }: { session: Session }) {
         </button>
       </form>
     </section>
+  );
+}
+
+// A new message while the chat is closed. Tapping it opens the chat.
+export function Incoming({
+  name,
+  text,
+  open,
+  gone,
+}: {
+  name: string;
+  text: string;
+  open: () => void;
+  gone: () => void;
+}) {
+  const close = useRef(gone);
+  useEffect(() => {
+    close.current = gone;
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => close.current(), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <button className="incoming" onClick={open}>
+      <span className="face" aria-hidden>
+        {[...name][0].toUpperCase()}
+      </span>
+      <span className="min-w-0">
+        <strong>{name}</strong>
+        <span>{text}</span>
+      </span>
+    </button>
   );
 }

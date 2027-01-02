@@ -8,7 +8,7 @@ Private video calls in the browser for up to ten people. No app, account or data
 - **Front and back camera together.** Calls start with one camera. Select **Back** to add the other, if the device can run both.
 - **Screen sharing** in desktop browsers.
 - **Chat, reactions and raised hands.**
-- **Calls that survive interruptions.** Refresh the page or switch apps, then return to the same call. The host has ten minutes to come back and a guest has two.
+- **Calls that survive interruptions.** Only the red button ends a call, and it asks first. Refresh the page or switch apps, then return to the same call. The host has ten minutes to come back and a guest has two.
 - **Small window.** Keep the call visible over other tabs and apps, where the browser supports it.
 - **Private by design.** Video, voice, screens and chat go directly between people, or through an encrypted relay when a network blocks that. The server only connects them and stores nothing.
 
@@ -16,7 +16,7 @@ Private video calls in the browser for up to ten people. No app, account or data
 
 - **Grid.** Everyone appears in a grid that fills the screen and adjusts as people join or leave. Two people get a full-screen view instead.
 - **Enlarge someone.** Tap a video to make it large, and tap it again to see everyone.
-- **Shared screens** become large by themselves. On a phone, **Full screen** turns them sideways.
+- **Shared screens** become large by themselves. On a phone, **Rotate** turns them sideways to fill the screen.
 - **Both cameras** of a person appear as two windows. With both off, only the name shows.
 - **The person speaking** is highlighted.
 

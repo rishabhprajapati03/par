@@ -6,14 +6,17 @@ import {
   MicOff,
   PictureInPicture2,
   UserMinus,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { modes } from "@/lib/media";
+import { modes, opposite } from "@/lib/media";
 import type { Capture, Quality } from "@/lib/media";
 import { emojis } from "@/lib/protocol";
 import type { Session } from "@/lib/session";
 import type { usePip } from "./Pip";
+import { label } from "./Preview";
 
 const names: Record<Quality, string> = {
   Auto: "Auto",
@@ -44,6 +47,8 @@ export function More({
   close: () => void;
   children: ReactNode;
 }) {
+  const second = opposite(media.main);
+  const on = !!media.tracks[second];
   return (
     <section className="sheet" aria-label="More options">
       <div className="emojis">
@@ -71,6 +76,21 @@ export function More({
         {hidden ? <Eye /> : <EyeOff />}
         {hidden ? "Show me" : "Hide me"}
       </button>
+      {media.devices.length !== 1 && (
+        <button
+          className="narrow"
+          aria-label={label[second] + " camera"}
+          aria-pressed={on}
+          disabled={media.busy}
+          onClick={() => {
+            void media.toggle(second);
+            close();
+          }}
+        >
+          {on ? <VideoOff /> : <Video />}
+          {on ? "Turn off" : "Add"} {label[second].toLowerCase()} camera
+        </button>
+      )}
       {children}
       {pip.supported && (
         <button

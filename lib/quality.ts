@@ -1,26 +1,22 @@
-import type { Quality } from "./media";
+import type { Quality, Side } from "./media";
 type Metrics = { available?: number; loss: number; rtt: number };
 // Every connection sends its own copy, so all of them share one upload total.
 // It never limits a call between two people.
 const total = 6000;
 const limits = { Auto: 2000, 360: 700, 480: 1200, 720: 3000, 1080: 5000 };
-// The most each camera may use, in kbps. The browser adapts below this to suit
-// the network. A cap that followed its estimate would hold that estimate down.
-// A shared screen takes up to half of the total, and cameras divide the rest.
-export function budget(
-  q: Quality,
-  count: number,
-  connections = 1,
-  sharing = false,
-) {
-  const limit = limits[q];
-  return Math.floor(
-    Math.min(
-      limit,
-      (sharing ? total / 2 : Math.max(total, limit * 2)) /
-        (Math.max(count, 1) * connections),
-    ),
-  );
+// What a camera needs, in kbps, to look good at the size someone shows it.
+export function rate(q: Quality, size = 1080) {
+  const full = Number(q) || 720;
+  return Math.round(limits[q] * Math.min(1, size / full) ** 1.6);
+}
+// The most one camera may use towards one person, in kbps. The browser adapts
+// below this to suit the network. A cap that followed its estimate would hold
+// that estimate down. Demand is what everyone together asks for. When that is
+// more than the total, all give up the same share, so a large window keeps more
+// than a small one. A shared screen takes up to half of the total.
+export function budget(q: Quality, size = 1080, demand = 0, sharing = false) {
+  const pool = sharing ? total / 2 : Math.max(total, limits[q] * 2);
+  return Math.floor(rate(q, size) * Math.min(1, pool / Math.max(demand, 1)));
 }
 // The largest picture that a measured speed can carry smoothly, in kbps for
 // each camera. The browser alone keeps a large picture for seconds after the
@@ -52,7 +48,8 @@ export function videoLimits(
   );
   return {
     maxBitrate: target * 1000,
-    maxFramerate: target < 400 ? 15 : 30,
+    // A small picture stays smooth at a low rate. A large one does not.
+    maxFramerate: target < 400 && largest > 270 ? 15 : 30,
     scaleResolutionDownBy: Math.max(1, size / largest),
   };
 }
@@ -93,7 +90,14 @@ export class Monitor {
   private previous?: { lost: number; packets: number };
   private size = 1080;
   private applied = new WeakMap<RTCRtpSender, string>();
-  async sample(pc: RTCPeerConnection, quality: Quality, connections = 1) {
+  // Demand adds up what every person asks for, including this one.
+  async sample(
+    pc: RTCPeerConnection,
+    quality: Quality,
+    connections = 1,
+    wanted: Record<Side, number> = { front: 1080, rear: 1080 },
+    demand = 0,
+  ) {
     const report = await pc.getStats();
     const metrics: Metrics = { loss: 0, rtt: 0 };
     const now = { lost: 0, packets: 0 };
@@ -136,7 +140,16 @@ export class Monitor {
     const cameras = live.filter(
       (t) => t.sender.track?.kind === "video" && t.sender !== screen,
     ).length;
-    const target = budget(quality, cameras, connections, !!screen?.track);
+    const target = (sender: RTCRtpSender) =>
+      budget(
+        quality,
+        wanted[sender === all[1]?.sender ? "rear" : "front"],
+        demand,
+        !!screen?.track,
+      );
+    const sending = live
+      .filter((t) => t.sender.track?.kind === "video" && t.sender !== screen)
+      .reduce((sum, t) => sum + target(t.sender), 0);
     this.size = affordable(
       metrics.available && metrics.available / Math.max(1, cameras),
       this.size,
@@ -155,12 +168,18 @@ export class Monitor {
         continue;
       }
       const settings = sender.track.getSettings();
-      const limits = videoLimits(quality, target, settings, this.size);
+      const size = wanted[sender === all[1]?.sender ? "rear" : "front"];
+      const limits = videoLimits(
+        quality,
+        target(sender),
+        settings,
+        Math.min(this.size, size),
+      );
       const { width = 1280, height = 720 } = settings;
       const grow = canGrow(
         sent.get(mid ?? ""),
         Math.min(width, height) / limits.scaleResolutionDownBy,
-        target * cameras,
+        sending,
         metrics.available,
       );
       await this.apply(

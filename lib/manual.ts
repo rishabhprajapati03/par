@@ -24,6 +24,7 @@ function gather(pc: RTCPeerConnection, signal: AbortSignal) {
 }
 
 export class ManualSession extends Session {
+  override readonly lasting = false;
   reply = "";
   expires = 0;
   private room = "";
@@ -106,7 +107,8 @@ export class ManualSession extends Session {
           if (text.success) return this.hear(this.other, text.data.text);
           const m = message.parse(data);
           if (m.type === "leave") this.end("The other person left.");
-          else if (m.type === "activity") this.peer?.signal(m);
+          else if (m.type === "activity" || m.type === "view")
+            this.peer?.signal(m);
           else if (m.type === "reaction") this.show(this.other, m.emoji);
           else throw Error();
         } catch {

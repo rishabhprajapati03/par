@@ -112,15 +112,38 @@ export default function Room({
     asked.current = true;
     void media.start(true);
   }, [ready, media]);
-  const live = manual && joined;
+  const host = mode === "create";
+  // The host waits on the call screen, so guests join it without a page change.
+  const calling = s.phase === "call" || (s.phase === "waiting" && host);
+  const live = calling || (manual && joined);
   useEffect(() => {
     if (!live) return;
-    // A refresh ends a manual call, so ask first.
+    // Only the red button ends a call. Anything else that would close the page
+    // asks first.
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [live]);
-  const host = mode === "create";
+  const back = useRef<(() => void) | undefined>(undefined);
+  const guarded = useRef(false);
+  useEffect(() => {
+    // An extra step in the browser's history catches the Back button.
+    const guard = () => {
+      guarded.current = true;
+      history.pushState(null, "", "/call");
+    };
+    const pressed = () => {
+      if (!guarded.current) return;
+      guarded.current = false;
+      // After the call, that extra step would be a press that does nothing.
+      if (!live) return history.back();
+      guard();
+      back.current?.();
+    };
+    if (live && !guarded.current) guard();
+    window.addEventListener("popstate", pressed);
+    return () => window.removeEventListener("popstate", pressed);
+  }, [live]);
   const nameField = (
     <input
       required
@@ -138,9 +161,8 @@ export default function Room({
       placeholder="Your name"
     />
   );
-  // The host waits on the call screen, so guests join it without a page change.
-  if (s.phase === "call" || (s.phase === "waiting" && host && !manual))
-    return <Call session={s} media={media} peer={peer} />;
+  if (s.phase === "call" || (calling && !manual))
+    return <Call session={s} media={media} peer={peer} backRef={back} />;
   return (
     <>
       <Header />

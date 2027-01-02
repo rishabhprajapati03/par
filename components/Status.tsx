@@ -47,11 +47,13 @@ export function Info({
   media,
   start,
   connections,
+  demand,
 }: {
   peer: Peer;
   media: Capture;
   start: number;
   connections: number;
+  demand: () => number;
 }) {
   const [poor, set] = useState(false);
   const [time, tick] = useState(0);
@@ -67,6 +69,8 @@ export function Info({
           peer.pc,
           media.quality,
           connections,
+          peer.wanted,
+          demand(),
         );
         // One bad sample is normal, so wait for a few in a row.
         bad = weak(data) ? bad + 1 : 0;
@@ -80,7 +84,7 @@ export function Info({
       alive = false;
       clearInterval(timer);
     };
-  }, [peer, media, connections]);
+  }, [peer, media, connections, demand]);
   useEffect(() => {
     if (!start) return;
     const timer = setInterval(
@@ -107,20 +111,22 @@ export function Adapt({
   peer,
   media,
   connections,
+  demand,
 }: {
   peer: Peer;
   media: Capture;
   connections: number;
+  demand: () => number;
 }) {
   useEffect(() => {
     const timer = setInterval(() => {
       if (peer.pc.connectionState === "connected")
         void peer.monitor
-          .sample(peer.pc, media.quality, connections)
+          .sample(peer.pc, media.quality, connections, peer.wanted, demand())
           .catch(() => {});
     }, 1000);
     return () => clearInterval(timer);
-  }, [peer, media, connections]);
+  }, [peer, media, connections, demand]);
   return null;
 }
 

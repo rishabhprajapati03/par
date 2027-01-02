@@ -1,4 +1,4 @@
-import type { Capture, Slot, Tracks } from "./media";
+import type { Capture, Side, Slot, Tracks } from "./media";
 import { chat } from "./protocol";
 import type { Signal } from "./protocol";
 import { Monitor } from "./quality";
@@ -26,6 +26,10 @@ export class Peer {
   monitor = new Monitor();
   // Our raised hand, sent with every activity update so late joiners see it.
   hand = false;
+  // The size they show our cameras at, until they say otherwise.
+  wanted: Record<Side, number> = { front: 1080, rear: 1080 };
+  // The size we show theirs at.
+  private shown: Record<Side, number> = { front: 0, rear: 0 };
   // Text from the other person.
   heard: (text: string) => void = () => {};
   private queue = Promise.resolve();
@@ -235,6 +239,13 @@ export class Peer {
       });
   }
 
+  // Called on every layout, so it says nothing unless a size changed.
+  show(side: Side, size: number) {
+    if (this.closed || this.shown[side] === size) return;
+    this.shown = { ...this.shown, [side]: size };
+    this.send({ type: "view", epoch: this.epoch, view: this.shown });
+  }
+
   sync() {
     this.enqueue(() => this.replace());
   }
@@ -246,6 +257,14 @@ export class Peer {
       if (m.type === "activity") {
         this.active = m.activity;
         this.publish();
+        return;
+      }
+      if (m.type === "view") {
+        // Zero means that the camera has not been shown yet.
+        this.wanted = {
+          front: m.view.front || 1080,
+          rear: m.view.rear || 1080,
+        };
         return;
       }
       if (m.type === "candidate") {

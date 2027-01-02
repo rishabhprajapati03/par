@@ -20,6 +20,11 @@ const activity = z.strictObject({
   hand: z.boolean().optional(),
   screen: z.boolean().optional(),
 });
+// How large a person's cameras are shown, so that they send no more than that.
+const view = z.strictObject({
+  front: z.number().int().min(0).max(1080),
+  rear: z.number().int().min(0).max(1080),
+});
 export const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 export type Emoji = (typeof emojis)[number];
 // Text travels between browsers on a data channel and never reaches the server.
@@ -31,6 +36,7 @@ const signals = [
   z.strictObject({ type: z.literal("description"), ...base, description }),
   z.strictObject({ type: z.literal("candidate"), ...base, candidate }),
   z.strictObject({ type: z.literal("activity"), ...base, activity }),
+  z.strictObject({ type: z.literal("view"), ...base, view }),
   z.strictObject({
     type: z.literal("reaction"),
     ...base,

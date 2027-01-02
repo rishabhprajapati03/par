@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Mic, MicOff, SwitchCamera, Video, VideoOff, X } from "lucide-react";
+import { SwitchCamera, VideoOff, X } from "lucide-react";
 import { opposite, sides } from "@/lib/media";
 import type { Capture } from "@/lib/media";
+import { CameraIcon, MicIcon } from "./icons";
 
 export const label = { front: "Front", rear: "Back" };
 
@@ -12,6 +13,7 @@ export function Feed({
   track,
   mirror = false,
   details = false,
+  hold = false,
   report,
   resized,
   style,
@@ -19,15 +21,40 @@ export function Feed({
   track: MediaStreamTrack;
   mirror?: boolean;
   details?: boolean;
+  // Keep the last picture, because its camera is about to close.
+  hold?: boolean;
   report?: (state: string) => void;
   resized?: (ratio: number) => void;
   style?: CSSProperties;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const still = useRef<HTMLCanvasElement>(null);
+  const held = useRef(hold);
   const [status, set] = useState("Checking frames…");
+  // Covers the video with its last picture until the next camera has one.
+  const freeze = useCallback((mirror: boolean) => {
+    const v = ref.current,
+      c = still.current;
+    if (!v?.videoWidth || !c || !c.hidden) return;
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d")?.drawImage(v, 0, 0);
+    c.style.transform = mirror ? "scaleX(-1)" : "";
+    c.hidden = false;
+  }, []);
   useEffect(() => {
-    const v = ref.current!;
+    held.current = hold;
+    if (hold) freeze(mirror);
+  }, [hold, mirror, freeze]);
+  useEffect(() => {
+    const v = ref.current!,
+      cover = still.current!;
     v.srcObject = new MediaStream([track]);
+    const thaw = () => {
+      if (!held.current) cover.hidden = true;
+    };
+    v.addEventListener("loadeddata", thaw);
+    const late = setTimeout(thaw, 4000);
     let count = 0,
       callback = 0,
       prev = 0,
@@ -40,6 +67,7 @@ export function Feed({
     if (typeof v.requestVideoFrameCallback === "function")
       callback = v.requestVideoFrameCallback(frame);
     const check = () => {
+      if (held.current) return;
       const now = performance.now();
       const current = callback
         ? count
@@ -68,10 +96,15 @@ export function Feed({
     const timer = setInterval(check, 1000);
     return () => {
       clearInterval(timer);
+      clearTimeout(late);
+      v.removeEventListener("loadeddata", thaw);
       if (callback) v.cancelVideoFrameCallback(callback);
+      freeze(mirror);
       v.srcObject = null;
     };
-  }, [track, report, details]);
+    // A camera and its mirroring change together.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track, report, details, freeze]);
   return (
     <>
       <video
@@ -84,6 +117,7 @@ export function Feed({
         }
         style={{ ...style, transform: mirror ? "scaleX(-1)" : undefined }}
       />
+      <canvas ref={still} hidden aria-hidden />
       {details && (
         <span className="absolute bottom-3 left-3 chip">{status}</span>
       )}
@@ -97,12 +131,13 @@ export function Lens({ media }: { media: Capture }) {
   if (active.length)
     return (
       <div className="lens previews">
-        {active.map((s) => (
-          <div className="tile" key={s}>
+        {/* Keyed by place, so that flipping keeps the last picture. */}
+        {active.map((s, i) => (
+          <div className="tile" key={i}>
             <Feed
-              key={media.tracks[s]!.id}
               track={media.tracks[s]!}
               mirror={s === "front"}
+              hold={media.flipping}
             />
           </div>
         ))}
@@ -158,40 +193,38 @@ export function Notice({ media }: { media: Capture }) {
   );
 }
 
-// The microphone and camera buttons.
+// The camera and microphone buttons. During a call, a phone has room for one
+// camera button, and the second camera moves into More.
 export function Inputs({ media }: { media: Capture }) {
   const { mic, front, rear } = media.tracks;
+  const { main } = media;
+  const several = media.devices.length !== 1;
   return (
     <>
-      <button
-        type="button"
-        className="btn"
-        data-off={!mic?.enabled || undefined}
-        disabled={media.busy}
-        onClick={() => media.toggle("mic")}
-      >
-        {mic?.enabled ? <Mic /> : <MicOff />}
-        <span>{mic?.enabled ? "Mute" : "Unmute"}</span>
-      </button>
-      {sides.map((s) => (
-        <button
-          type="button"
-          key={s}
-          className="btn"
-          aria-label={label[s] + " camera"}
-          aria-pressed={!!media.tracks[s]}
-          data-off={!media.tracks[s] || undefined}
-          disabled={media.busy}
-          onClick={() => media.toggle(s)}
-        >
-          {media.tracks[s] ? <Video /> : <VideoOff />}
-          <span>{label[s]}</span>
-        </button>
-      ))}
+      {sides.map(
+        (s) =>
+          (several || s === main) && (
+            <button
+              type="button"
+              key={s}
+              className={s === main ? "btn" : "btn second"}
+              aria-label={label[s] + " camera"}
+              title={label[s] + " camera"}
+              aria-pressed={!!media.tracks[s]}
+              data-off={!media.tracks[s] || undefined}
+              disabled={media.busy}
+              onClick={() => media.toggle(s)}
+            >
+              <CameraIcon off={!media.tracks[s]} />
+              <span>{several ? label[s] : "Camera"}</span>
+            </button>
+          ),
+      )}
       {!!front !== !!rear && media.devices.length > 1 && (
         <button
           type="button"
           className="btn"
+          title="Flip camera"
           disabled={media.busy}
           onClick={() => media.toggle(opposite(front ? "front" : "rear"), true)}
         >
@@ -199,6 +232,17 @@ export function Inputs({ media }: { media: Capture }) {
           <span>Flip</span>
         </button>
       )}
+      <button
+        type="button"
+        className="btn"
+        title={mic?.enabled ? "Mute" : "Unmute"}
+        data-off={!mic?.enabled || undefined}
+        disabled={media.busy}
+        onClick={() => media.toggle("mic")}
+      >
+        <MicIcon off={!mic?.enabled} />
+        <span>{mic?.enabled ? "Mute" : "Unmute"}</span>
+      </button>
     </>
   );
 }

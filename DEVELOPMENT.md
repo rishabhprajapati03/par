@@ -64,23 +64,39 @@ Everyone connects to everyone else. With four people, each browser holds three c
 
 **Joining and leaving.** The host lets guests in one at a time. A new guest connects to everyone already there, and nobody else is interrupted. When a guest leaves, their windows close and the rest fill the space. If one connection fails, only those two people lose each other: they see **Can’t connect**, and the call goes on. The host can remove a guest from the people list. An eleventh person sees that the call is full.
 
-**What each person sends.** All of a person's video shares about 6 Mbps of upload, so each copy gets smaller as people join. These are the ceilings in Auto. A weak network or a busy device lowers them further.
+**What each person sends.** Each browser tells the others how large it shows their cameras, with a `view` message, and they send only that size. Eight small windows on a phone need 360p, not 720p. This matters more for the sender's processor than for its upload, because each copy is encoded separately. Enlarging someone asks for the full size again, which takes about half a second.
 
-| People | With one camera on | With both cameras on, each            |
-| ------ | ------------------ | ------------------------------------- |
-| 2      | 2 Mbps, 720p       | 2 Mbps, 720p                          |
-| 3      | 2 Mbps, 720p       | 1.5 Mbps, 720p                        |
-| 4      | 2 Mbps, 720p       | 1 Mbps, 720p                          |
-| 5      | 1.5 Mbps, 720p     | 0.75 Mbps, 480p                       |
-| 6      | 1.2 Mbps, 720p     | 0.6 Mbps, 480p                        |
-| 8      | 0.86 Mbps, 720p    | 0.43 Mbps, 480p                       |
-| 10     | 0.67 Mbps, 480p    | 0.33 Mbps, 360p at 15 frames a second |
+In Auto, one camera may use up to this much for each person:
 
-While someone shares a screen, their cameras divide half of the 6 Mbps, and the screen may use the other half, up to 2.5 Mbps for each person. It runs at 15 frames a second, or 8 with five or more people. Voice goes from 64 kbps to 48 with five people and 32 with seven.
+| Shown at       | Most, in Mbps |
+| -------------- | ------------- |
+| 720p or larger | 2             |
+| 540p           | 1.26          |
+| 360p           | 0.66          |
+| 270p           | 0.42          |
+| 180p           | 0.22          |
+
+All of a person's video together stays within about 6 Mbps. When everyone asks for more than that, each copy gives up the same share, so an enlarged window keeps more than a small one. In a call between two people, the other person's picture always gets the full size.
+
+Measured with simulated cameras on one computer, eight people on phone-sized screens: 10 to 25 frames a second with freezes before this, 30 without freezes after, and about a third of the encoding work.
+
+While someone shares a screen, their cameras share half of the 6 Mbps, and the screen may use the other half, up to 2.5 Mbps for each person. It runs at 15 frames a second, or 8 with five or more people. Voice goes from 64 kbps to 48 with five people and 32 with seven.
 
 **For a smooth large call,** use one camera each, turn cameras off when they are not needed, and prefer laptops on Wi-Fi. The limit is `maxPeople` in `lib/protocol.ts`. Raising it needs a media server, because upload and device load grow with every person.
 
 ## Call screen
+
+**Buttons.** The bar holds More, camera, **Flip**, microphone and the red button. On phones it shows only icons, and the second camera and screen sharing are in **More**. Icons for the bar are in `components/icons.tsx`.
+
+**Panels.** Only one of chat, people, **More** and the invite box is open at a time. The invite box closes with its own button or when another panel opens.
+
+**Alerts.** Join requests, device messages and new chat messages stack under the top bar. A chat message shows the name and one line for five seconds, and opens the chat when tapped.
+
+**Leaving.** Only the red button ends a call, and it always asks first. `Room.tsx` adds a step to the browser's history, so Back closes an open panel or says how to leave. Closing or refreshing the page makes the browser ask. Two quick presses of Back without touching the page can still leave it, because Chrome skips added steps. The person can then return as after a refresh.
+
+**Small window.** Chrome on a computer opens it by itself when the person switches tabs, with mute and camera buttons. Phones allow it only after a tap on **Small window**, so otherwise the call goes on in the background. iPhones pause a page in the background, and the call resumes when the person returns.
+
+**Flipping the camera.** `flip` in `lib/media.ts` opens the next camera before it closes the old one. If the device opens only one at a time, it closes the old one first and remembers that. Either way the switch is one change, so nobody is told that a camera closed. `Feed` covers the video with its last picture until the next camera has one.
 
 **Windows.** Each active camera gets its own window, so a person with both cameras on has two. A person with both off has one window with their name. Your own windows are included unless you choose **Hide me**. You do not see your own shared screen.
 
@@ -103,7 +119,7 @@ The exact result depends on the window's size. The grid is worked out again when
 
 **Enlarging a window.** In a group, tapping a video gives it the most room. `spotlight` puts everyone else beside it, or below it on an upright phone. Tap it again, or use the **Show everyone** button, to return to the grid.
 
-**Shared screen.** It is enlarged by itself for everyone else, with room that matches its shape, until they choose another view. The button is off while someone else shares. **Full screen** turns a wide picture sideways on an upright phone. This works with rotation locked, and on iPhones, which cannot lock it from a page.
+**Shared screen.** It is enlarged by itself for everyone else, with room that matches its shape, until they choose another view. The button is off while someone else shares. On an upright phone, **Rotate** shows a wide picture sideways over the whole screen, and can be turned off there. Elsewhere the button is **Full screen**. Rotating works with rotation locked, and on iPhones, which cannot lock it from a page.
 
 **Who is speaking.** In a group, the windows of people who speak get a highlight. Windows do not move, so the grid stays calm.
 

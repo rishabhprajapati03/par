@@ -29,11 +29,35 @@ const constraints = (height: number) => ({
 });
 export const opposite = (s: Side) => (s === "front" ? "rear" : "front");
 const oneCamera = "Only one camera can be on. Use Flip to change cameras.";
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+// Some phones open a second camera but never deliver its picture.
+async function delivers(track: MediaStreamTrack) {
+  if (track.muted) return false;
+  if (typeof document === "undefined" || document.hidden) return true;
+  const video = document.createElement("video");
+  video.muted = video.playsInline = true;
+  const shown = new Promise<boolean>((done) => {
+    video.onloadeddata = () => done(true);
+    setTimeout(() => done(false), 1500);
+  });
+  video.srcObject = new MediaStream([track]);
+  void video.play().catch(() => {});
+  const result = await shown;
+  video.srcObject = null;
+  return result;
+}
 export class Capture {
   tracks: Tracks = {};
   devices: MediaDeviceInfo[] = [];
   ids: Partial<Record<Side, string>> = {};
   busy = false;
+  // The old camera is off and the next one is not on yet. Screens keep showing
+  // the last picture, and nobody else is told that a camera closed.
+  flipping = false;
+  // The camera that the camera button turns on again.
+  private last: Side = "front";
+  // Cleared once this device turns out to open only one camera at a time.
+  private overlap = true;
   single = false;
   message = "";
   quality: Quality = "Auto";
@@ -44,6 +68,10 @@ export class Capture {
   private choosing = false;
 
   constructor(public change: () => void) {}
+
+  get main(): Side {
+    return this.tracks.front ? "front" : this.tracks.rear ? "rear" : this.last;
+  }
 
   private get height() {
     return Number(this.quality) || this.autoHeight;
@@ -123,6 +151,7 @@ export class Capture {
   private release(slot: Slot) {
     const track = this.tracks[slot];
     if (track) {
+      if (slot === "front" || slot === "rear") this.last = slot;
       if (slot !== "mic") {
         clearTimeout(this.muteTimer);
         track.onmute = track.onunmute = null;
@@ -142,7 +171,8 @@ export class Capture {
     this.devices = [];
     this.ids = {};
     this.message = "";
-    this.busy = false;
+    this.busy = this.flipping = false;
+    this.last = "front";
     this.change();
   }
 
@@ -180,7 +210,7 @@ export class Capture {
     this.change();
   }
 
-  private async camera(side: Side, g: number) {
+  private async open(side: Side, g: number) {
     const id = this.ids[side];
     const stream = await this.get(
       {
@@ -211,10 +241,65 @@ export class Capture {
       track.stop();
       throw new DOMException("Duplicate camera", "DuplicateCamera");
     }
+    return track;
+  }
+
+  private async camera(side: Side, g: number) {
+    const track = await this.open(side, g);
     this.attach(side, track);
     if (!this.devices.length) {
-      this.ids[side] = actual;
+      this.ids[side] = track.getSettings().deviceId;
       this.devices = await this.cameras();
+    }
+  }
+
+  // Replace one camera with the other in a single step, so that neither this
+  // screen nor anyone else's goes black in between.
+  private async flip(from: Side, to: Side, g: number) {
+    const old = this.tracks[from]!;
+    const swap = (side: Side, track: MediaStreamTrack) => {
+      this.flipping = false;
+      this.release(from);
+      this.attach(side, track);
+    };
+    // The phone may take the old camera away to open the next one.
+    old.onended = null;
+    if (this.overlap)
+      try {
+        const track = await this.open(to, g);
+        const works = await delivers(track);
+        if (g !== this.generation) return track.stop();
+        if (works) return swap(to, track);
+        track.stop();
+        this.overlap = false;
+      } catch {
+        if (g !== this.generation) return;
+        this.overlap = false;
+      }
+    this.flipping = true;
+    this.change();
+    // Let the screen keep the last picture before the camera goes dark.
+    await pause(40);
+    if (g !== this.generation) return;
+    old.stop();
+    try {
+      let track;
+      try {
+        track = await this.open(to, g);
+      } catch {
+        if (g !== this.generation) return;
+        // Some phones need a moment to let go of the first camera.
+        await pause(300);
+        if (g !== this.generation) return;
+        track = await this.open(to, g);
+      }
+      swap(to, track);
+    } catch {
+      if (g !== this.generation) return;
+      this.message = "Couldn’t turn on that camera.";
+      this.flipping = false;
+      this.release(from);
+      await this.camera(from, g);
     }
   }
 
@@ -448,16 +533,15 @@ export class Capture {
         this.restore();
       } else {
         const previous = opposite(slot);
-        const switching = !!this.tracks[previous] && swap;
-        if (!switching && this.tracks[previous])
-          return await this.dual(previous, g);
-        if (switching) this.release(previous);
+        if (this.tracks[previous])
+          return await (swap
+            ? this.flip(previous, slot, g)
+            : this.dual(previous, g));
         try {
           await this.camera(slot, g);
         } catch {
           if (g !== this.generation) return;
           this.message = "Couldn’t turn on that camera.";
-          if (switching) await this.camera(previous, g);
         }
       }
     } catch {
@@ -466,7 +550,7 @@ export class Capture {
           "Couldn’t turn it on. Allow camera and microphone in your browser settings.";
     } finally {
       if (g === this.generation) {
-        this.busy = false;
+        this.busy = this.flipping = false;
         this.change();
       }
     }

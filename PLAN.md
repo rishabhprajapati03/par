@@ -44,6 +44,19 @@ The owner confirmed on 2026-12-30 that the deployed site worked, including video
 
 The phases are in order. Each one can go live without the next.
 
+### Phase 15a. Problems found in real calls
+
+Reported by the owner on 2027-01-02. They come before everything else, and go to v1 too.
+
+- [x] Look and icons closer to WhatsApp, and buttons that fit very small phones
+- [x] One panel at a time. The invite box fits small phones and has a larger close button
+- [x] Centered text in an empty chat, and a short alert for a new message
+- [x] Back and closing the page do not end the call. The red button asks first
+- [x] No black screen while flipping the camera
+- [x] **Rotate** for a shared screen on a phone
+- [x] Less lag in group calls, with the first part of phase 17
+- [ ] Check all of this on an iPhone and an Android phone (owner)
+
 ### Phase 16. Install on the home screen
 
 Gossip opens from an icon, without the browser's bars.
@@ -56,14 +69,11 @@ Done when it installs on an Android phone and an iPhone, and a call works from t
 
 ### Phase 17. Smoother group calls
 
-Today everyone sends full-size video even to people who show it in a small window. This wastes upload and battery.
-
-- [ ] Tell each person how large their video is shown, and send only that size
+- [x] Tell each person how large their video is shown, and send only that size
+- [x] Give the enlarged person the room this saves
+- [x] Measure eight simulated people before and after: no more freezes, 30 frames a second, a third of the encoding work
 - [ ] Stop sending video that is hidden behind a full-screen window
-- [ ] Give the enlarged person and shared screens the room this saves
-- [ ] Measure upload and smoothness with three, five and ten people, before and after
-
-Done when a call with five people uses clearly less upload, and an enlarged video becomes sharp within about two seconds.
+- [ ] Measure on real phones with three, five and ten people
 
 ### Phase 18. Calls survive a server restart
 

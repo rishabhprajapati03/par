@@ -1,10 +1,8 @@
-import { useEffect, useState } from "react";
-import type { MouseEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { MouseEvent, RefObject } from "react";
 import {
-  Ellipsis,
   LayoutGrid,
   MessageCircle,
-  PhoneOff,
   ScreenShare,
   ScreenShareOff,
   UserPlus,
@@ -13,11 +11,12 @@ import {
 } from "lucide-react";
 import { grid, spotlight } from "@/lib/layout";
 import { sides } from "@/lib/media";
-import type { Capture } from "@/lib/media";
+import type { Capture, Side } from "@/lib/media";
 import type { Peer } from "@/lib/peer";
 import type { Session } from "@/lib/session";
-import { Chat } from "./Chat";
+import { Chat, Incoming } from "./Chat";
 import { useAwake, useIdle, useSize, useSpeaking } from "./hooks";
+import { HangUpIcon, MoreIcon } from "./icons";
 import { Invite, JoinRequest } from "./Invite";
 import { usePip } from "./Pip";
 import { Inputs, label, Notice } from "./Preview";
@@ -30,10 +29,13 @@ export function Call({
   session: s,
   media,
   peer,
+  backRef,
 }: {
   session: Session;
   media: Capture;
   peer?: Peer;
+  // What the Back button does, which is never to leave.
+  backRef: RefObject<(() => void) | undefined>;
 }) {
   const [selected, set] = useState<string>();
   const [hidden, hide] = useState(false);
@@ -42,6 +44,8 @@ export function Call({
   const [ending, confirm] = useState(false);
   const [sheet, open] = useState<"more" | "people" | "chat">();
   const [seen, see] = useState(0);
+  const [passed, pass] = useState(0);
+  const [reminded, remind] = useState(false);
   const [wide, widen] = useState<string>();
   const [ratio, measure] = useState(16 / 9);
   const [root, page] = useSize();
@@ -65,6 +69,26 @@ export function Call({
         void document.exitFullscreen().catch(() => {});
     };
   }, []);
+  useEffect(() => {
+    backRef.current = () => {
+      if (sheet || ending || wide) {
+        open(undefined);
+        confirm(false);
+        widen(undefined);
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => {});
+      } else remind(true);
+    };
+    return () => {
+      backRef.current = undefined;
+    };
+  }, [backRef, sheet, ending, wide]);
+  useEffect(() => {
+    if (!reminded) return;
+    const timer = setTimeout(() => remind(false), 4000);
+    return () => clearTimeout(timer);
+  }, [reminded]);
+  const demand = useCallback(() => s.demand(), [s]);
   useAwake();
   const callers = s.callers;
   const alone = !callers.length;
@@ -77,6 +101,7 @@ export function Call({
   );
   const people = callers.map(([id, p]) => ({
     id,
+    peer: p.peer as Peer | undefined,
     name: p.name,
     // No media arrives before a connection, so show the name until then.
     tracks: ["Connected", "Reconnecting"].includes(p.status) ? p.remote : {},
@@ -89,6 +114,7 @@ export function Call({
   if (!hidden)
     people.push({
       id: -1,
+      peer: undefined,
       name: "You",
       tracks: media.tracks,
       status: "Connected",
@@ -104,14 +130,17 @@ export function Call({
       (side) => tracks[side] && !(own && side === "screen"),
     );
     if (!active.length) return [{ ...person, id, own, key: id + "name" }];
-    return active.map((side) => ({
+    return active.map((side, i) => ({
       ...person,
       id,
       own,
-      key: id + side,
+      // Named by place and not by side. Flipping then changes the picture in
+      // the same window, which keeps the last one until the next is there.
+      key: id + (side === "screen" ? side : i ? "second" : "camera"),
       side,
       track: tracks[side],
       mirror: own && side === "front",
+      hold: own && media.flipping,
     }));
   });
   const videos = tiles.filter((t) => t.track);
@@ -127,10 +156,11 @@ export function Call({
   const remote = videos.filter((t) => !t.own);
   const small =
     remote.find((t) => t.key === focus) ?? shared ?? remote[0] ?? videos[0];
-  const pip = usePip(small?.track, callers[0]?.[1].name ?? "Gossip");
+  const pip = usePip(small?.track, callers[0]?.[1].name ?? "Gossip", media);
   const newest = s.messages.at(-1)?.id ?? 0;
   if (sheet === "chat" && seen !== newest) see(newest);
   const unread = s.messages.filter((m) => !m.own && m.id > seen).length;
+  const latest = s.messages.findLast((m) => !m.own);
   const ordered = [...tiles].sort(
     (a, b) => Number(b.key === focus) - Number(a.key === focus),
   );
@@ -200,6 +230,17 @@ export function Call({
             : undefined
         }
         resized={tile.side === "screen" ? measure : undefined}
+        sized={
+          tile.own || !tile.side || tile.side === "screen"
+            ? undefined
+            : (size) =>
+                // With two people there is upload for full quality.
+                tile.peer?.show(
+                  tile.side as Side,
+                  staged && !group ? 1080 : size,
+                )
+        }
+        upright={page.height > page.width}
         press={() => {
           if (full) return;
           if (staged && woke.current) return;
@@ -210,8 +251,15 @@ export function Call({
       />
     );
   };
-  const toggle = (next: typeof sheet) =>
+  // Only one panel is open at a time, and opening one closes the others.
+  const toggle = (next: typeof sheet) => {
+    if (sheet !== next) show(false);
     open(sheet === next ? undefined : next);
+  };
+  const ask = () => {
+    open(undefined);
+    confirm(true);
+  };
   // Narrow screens have no room for it in the bar, so it moves into More.
   const share = (className: string) =>
     "getDisplayMedia" in navigator.mediaDevices && (
@@ -225,7 +273,7 @@ export function Call({
         }}
       >
         {media.tracks.screen ? <ScreenShareOff /> : <ScreenShare />}
-        {media.tracks.screen ? "Stop sharing" : "Share screen"}
+        <span>{media.tracks.screen ? "Stop sharing" : "Share screen"}</span>
       </button>
     );
   return (
@@ -234,7 +282,13 @@ export function Call({
       className={"call" + (over ? " over" : "") + (idle ? " idle" : "")}
     >
       {callers.slice(1).map(([id, p]) => (
-        <Adapt key={id} peer={p.peer} media={media} connections={connections} />
+        <Adapt
+          key={id}
+          peer={p.peer}
+          media={media}
+          connections={connections}
+          demand={demand}
+        />
       ))}
       <div className="toolbar" onClickCapture={swallow}>
         <div className="flex gap-2">
@@ -268,10 +322,11 @@ export function Call({
           <div className="flex items-center justify-center gap-2">
             {/* The timer already shows that a call is connected. */}
             <span className={s.status === "Connected" ? "sr-only" : undefined}>
-              {s.status || (alone && "Waiting for others to join")}
+              {s.status || (alone && "Waiting for others")}
             </span>
             {peer && (
               <Info
+                demand={demand}
                 peer={peer}
                 media={media}
                 start={s.started}
@@ -294,7 +349,10 @@ export function Call({
               className="round"
               aria-label="Invite people"
               aria-expanded={inviting}
-              onClick={() => show(!inviting)}
+              onClick={() => {
+                open(undefined);
+                show(!inviting);
+              }}
             >
               <UserPlus size={20} />
             </button>
@@ -315,15 +373,32 @@ export function Call({
           ))}
         </div>
       </div>
-      <JoinRequest session={s} silent={muted} />
+      <div className="alerts">
+        <JoinRequest session={s} silent={muted} />
+        <Notice media={media} />
+        {reminded && (
+          <div className="notice" role="status">
+            <p>You’re still in the call. Use the red button to leave.</p>
+          </div>
+        )}
+        {latest && !sheet && !ending && latest.id > Math.max(seen, passed) && (
+          <Incoming
+            key={latest.id}
+            name={latest.name}
+            text={latest.text}
+            open={() => toggle("chat")}
+            gone={() => pass(latest.id)}
+          />
+        )}
+      </div>
       {inviting && (
         <aside className={"invitation panel" + (alone ? " alone" : "")}>
           <button
-            className="round ml-auto"
+            className="round"
             aria-label="Close"
             onClick={() => show(false)}
           >
-            <X size={18} />
+            <X size={24} />
           </button>
           <Invite session={s} />
         </aside>
@@ -334,13 +409,19 @@ export function Call({
           role="alertdialog"
           aria-labelledby="ending"
         >
-          <h2 id="ending" className="font-bold text-xl">
-            End the call for everyone?
+          <h2 id="ending">
+            {s.invite && !alone
+              ? "End the call for everyone?"
+              : "Leave the call?"}
           </h2>
-          <p className="sub">The link will stop working.</p>
+          <p className="sub">
+            {s.invite || !s.lasting
+              ? "The link will stop working."
+              : "You can ask to join again with the same link."}
+          </p>
           <div className="pair">
             <button className="btn danger" onClick={() => s.end()}>
-              End for everyone
+              {s.invite && !alone ? "End for everyone" : "Leave"}
             </button>
             <button
               className="btn alt"
@@ -356,7 +437,6 @@ export function Call({
         ([id, p]) =>
           p.remote.mic && <Sound key={id} track={p.remote.mic} muted={muted} />,
       )}
-      <Notice media={media} />
       {sheet && <div className="shade" onClick={() => open(undefined)} />}
       {sheet === "more" && (
         <More
@@ -375,20 +455,20 @@ export function Call({
       {sheet === "chat" && <Chat session={s} />}
       {sheet === "people" && <People session={s} media={media} />}
       <div className="controls" onClickCapture={swallow}>
-        <Inputs media={media} />
-        {share("btn wide")}
         <button
           className="btn"
+          title="More"
           aria-expanded={sheet === "more"}
           onClick={() => toggle("more")}
         >
-          <Ellipsis /> More
+          <MoreIcon />
+          <span>More</span>
         </button>
-        <button
-          className="btn hang"
-          onClick={() => (s.invite && !alone ? confirm(true) : s.end())}
-        >
-          <PhoneOff /> End call
+        <Inputs media={media} />
+        {share("btn wide")}
+        <button className="btn hang" title="End call" onClick={ask}>
+          <HangUpIcon />
+          <span>End call</span>
         </button>
       </div>
     </main>

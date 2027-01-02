@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   applicationName: "Gossip",
   openGraph: { title: "Join me on Gossip", description, siteName: "Gossip" },
 };
-export const viewport: Viewport = { themeColor: "#0d1512" };
+export const viewport: Viewport = { themeColor: "#0b141a" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   const signal = signalingOrigin();
   return (

@@ -75,3 +75,11 @@ export function shape(video: number, box: number) {
   if (Math.min(video, box) / Math.max(video, box) >= most) return;
   return video > box ? video * most : video / most;
 }
+
+// The size of video worth receiving for a window, measured on its shorter side.
+// A few steps are enough, and keep small layout changes from causing messages.
+export function worth(box: Area, ratio: number, density = 1) {
+  const height = Math.max(box.width / ratio, box.height);
+  const needed = Math.min(ratio, 1) * height * Math.min(density, 1.5);
+  return [180, 270, 360, 540, 720].find((size) => size >= needed) ?? 1080;
+}

@@ -1,14 +1,16 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PointerEvent, ReactNode } from "react";
-import { Maximize, MicOff, X } from "lucide-react";
-import { shape } from "@/lib/layout";
+import { Maximize, MicOff, RotateCw, X } from "lucide-react";
+import { shape, worth } from "@/lib/layout";
 import type { Box } from "@/lib/layout";
 import type { Side } from "@/lib/media";
+import type { Peer } from "@/lib/peer";
 import { Feed } from "./Preview";
 
 export type View = {
   key: string;
   id: number;
+  peer?: Peer;
   name: string;
   status?: string;
   muted: boolean;
@@ -18,6 +20,8 @@ export type View = {
   side?: Side | "screen";
   track?: MediaStreamTrack;
   mirror?: boolean;
+  // The camera is being flipped.
+  hold?: boolean;
 };
 
 export function Muted({ name }: { name: string }) {
@@ -41,6 +45,8 @@ export function Tile({
   full,
   expand,
   resized,
+  sized,
+  upright,
   press,
 }: {
   tile: View;
@@ -53,10 +59,15 @@ export function Tile({
   full?: boolean;
   expand?: (open: boolean) => void;
   resized?: (ratio: number) => void;
+  // Reports how much detail this window can show.
+  sized?: (size: number) => void;
+  // The page is taller than it is wide.
+  upright?: boolean;
   press: () => void;
 }) {
   const [health, report] = useState("");
   const [ratio, measure] = useState(0);
+  const [turned, turn] = useState(true);
   const { name, track } = tile;
   const screen = tile.side === "screen";
   const drawn = box && !full && !screen && shape(ratio, box.width / box.height);
@@ -67,12 +78,25 @@ export function Tile({
     (tile.speaking && !screen ? " speaking" : "") +
     (screen ? " screen" : "") +
     (full ? " full" : "") +
-    (ratio > 1 ? " wide" : "");
+    (ratio > 1 ? " wide" : "") +
+    (turned ? " turned" : "");
   const style = full
     ? undefined
     : floating
       ? { aspectRatio: Math.max(0.6, Math.min(ratio || 0.75, 1.6)) }
       : box;
+  useEffect(() => {
+    if (!track || !sized) return;
+    const room = full
+      ? 1080
+      : box
+        ? worth(box, ratio || 4 / 3, devicePixelRatio)
+        : 360;
+    // Before the first layout there is no size to judge by.
+    if (!box || box.width > 0) sized(room);
+  });
+  // Turning helps only where a wide picture is shown on an upright phone.
+  const turns = upright && ratio > 1;
   if (!track)
     return (
       <div className={className} style={style} onClick={press}>
@@ -89,9 +113,9 @@ export function Tile({
   return (
     <div className={className} style={style} onClick={press}>
       <Feed
-        key={track.id}
         track={track}
         mirror={tile.mirror}
+        hold={tile.hold}
         report={report}
         resized={(next) => {
           measure(next);
@@ -120,16 +144,29 @@ export function Tile({
         {tile.muted && <Muted name={name} />}
       </button>
       {expand && (
-        <button
-          className="chip expand"
-          onClick={(e) => {
-            e.stopPropagation();
-            expand(!full);
-          }}
-        >
-          {full ? <X size={16} /> : <Maximize size={16} />}
-          {full ? "Close" : "Full screen"}
-        </button>
+        <div className="expand" onClick={(e) => e.stopPropagation()}>
+          {full && turns && (
+            <button className="chip" onClick={() => turn(!turned)}>
+              <RotateCw size={18} /> Rotate
+            </button>
+          )}
+          <button
+            className="chip"
+            onClick={() => {
+              turn(true);
+              expand(!full);
+            }}
+          >
+            {full ? (
+              <X size={18} />
+            ) : turns ? (
+              <RotateCw size={18} />
+            ) : (
+              <Maximize size={18} />
+            )}
+            {full ? "Close" : turns ? "Rotate" : "Full screen"}
+          </button>
+        </div>
       )}
     </div>
   );

@@ -1,14 +1,16 @@
 @import "tailwindcss";
 :root {
-  --bg: #0d1512;
-  --panel: #18231f;
-  --raised: #24332d;
-  --line: #2d3d36;
-  --ink: #eef4f0;
-  --muted: #9db0a7;
-  --accent: #2fd07a;
-  --on-accent: #06210f;
-  --danger: #e5394b;
+  --bg: #0b141a;
+  --panel: #1f2c34;
+  --raised: #2e3d46;
+  --hover: #3b4b55;
+  --line: #37474f;
+  --ink: #e9edef;
+  --muted: #9aaab3;
+  --accent: #25d366;
+  --on-accent: #062013;
+  --bubble: #005c4b;
+  --danger: #ea0038;
   --problem: #ff9c9c;
 }
 body {
@@ -75,21 +77,21 @@ h1 {
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
-  background: #58dd97;
+  background: #4be084;
 }
 .btn.alt {
   background: var(--raised);
   color: var(--ink);
 }
 .btn.alt:hover:not(:disabled) {
-  background: #30433b;
+  background: var(--hover);
 }
 .btn.danger {
   background: var(--danger);
   color: white;
 }
 .btn.danger:hover {
-  background: #cc2b3d;
+  background: #c40030;
 }
 .field {
   width: 100%;
@@ -368,7 +370,7 @@ footer a:hover {
   min-height: 0;
   min-width: 0;
 }
-.tile video {
+.tile :is(video, canvas) {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -380,7 +382,7 @@ footer a:hover {
   gap: 8px;
   padding: 7px 12px;
   border-radius: 25px;
-  background: #0d1512b8;
+  background: #0b141ab8;
   font-size: 13px;
   font-weight: 650;
   color: white;
@@ -461,28 +463,74 @@ footer a:hover {
   height: fit-content;
   max-height: 90dvh;
   overflow: auto;
-  box-shadow: 0 0 0 100vmax #050410a6;
+  box-shadow: 0 0 0 100vmax #000000a6;
   width: min(94%, 510px);
 }
 .invitation h2 {
   font-size: 19px;
   font-weight: 750;
 }
+.share h2 {
+  padding-right: 52px;
+}
 /* Everything that pops up during a call shares one place and one look. */
-.knock,
-.notice {
+.alerts {
   position: fixed;
-  top: 66px;
-  left: 0;
-  right: 0;
+  inset: calc(66px + env(safe-area-inset-top)) 0 auto;
   z-index: 60;
-  width: min(100% - 24px, 380px);
+  display: grid;
+  gap: 8px;
+  width: min(100% - 24px, 400px);
   margin: 0 auto;
+  pointer-events: none;
+}
+.alerts > * {
+  pointer-events: auto;
+}
+.knock,
+.notice,
+.incoming {
   padding: 14px 16px;
   border-radius: 18px;
-  background: var(--raised);
-  box-shadow: 0 10px 40px #000a;
-  animation: rise 0.18s ease-out;
+  background: var(--panel);
+  box-shadow: 0 6px 28px #0009;
+  animation: drop 0.18s ease-out;
+}
+.view > .notice {
+  position: absolute;
+  inset: 12px 12px auto;
+  z-index: 5;
+}
+.incoming {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.incoming strong,
+.incoming strong + span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.incoming strong + span {
+  color: var(--muted);
+}
+.face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #10453a;
+  color: var(--accent);
+  font-weight: 750;
 }
 .knock {
   display: grid;
@@ -498,10 +546,9 @@ footer a:hover {
   min-height: 44px;
 }
 .knock .alt {
-  background: #3a4f46;
+  background: var(--hover);
 }
 .notice {
-  z-index: 65;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -602,13 +649,20 @@ footer a:hover {
   position: absolute;
   right: 8px;
   bottom: 8px;
-  min-height: 36px;
+  display: flex;
+  gap: 8px;
+}
+.expand .chip {
+  min-height: 40px;
+  padding: 7px 14px;
+  background: #0b141ae0;
+  font-size: 14px;
 }
 .screen .label {
   max-width: calc(100% - 140px);
 }
 .screen video,
-.full video {
+.full :is(video, canvas) {
   object-fit: contain;
 }
 /* A wide picture on an upright phone is turned to use the whole screen. */
@@ -630,13 +684,13 @@ footer a:hover {
   bottom: auto;
 }
 @media (orientation: portrait) {
-  .call .tile.full.wide {
+  .call .tile.full.wide.turned {
     inset: 50% auto auto 50%;
     width: 100dvh;
     height: 100dvw;
     transform: translate(-50%, -50%) rotate(90deg);
   }
-  .full.wide .expand {
+  .full.wide.turned .expand {
     top: 12px;
     right: max(12px, env(safe-area-inset-bottom));
   }
@@ -657,7 +711,7 @@ footer a:hover {
   height: 2.4em;
   margin: 0 auto 8px;
   border-radius: 50%;
-  background: #173d2b;
+  background: #10453a;
   color: var(--accent);
 }
 @container feed (max-height: 120px) {
@@ -686,7 +740,7 @@ footer a:hover {
 }
 .over .toolbar .round,
 .over > .controls {
-  background: #0d1512cc;
+  background: #0b141ad9;
 }
 .over .title {
   color: #dfe8e3;
@@ -760,13 +814,19 @@ footer a:hover {
   margin-top: 6px;
   padding: 4px 12px;
   border-radius: 20px;
-  background: #0d1512cc;
+  background: #0b141ad9;
   font-size: 13px;
   animation: rise 0.3s ease-out;
 }
 .reactions span {
   font-size: 26px;
   vertical-align: middle;
+}
+@keyframes drop {
+  from {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
 }
 @keyframes rise {
   from {
@@ -775,13 +835,12 @@ footer a:hover {
   }
 }
 .controls {
-  /* Above the menu backdrop, so ending a call is always one tap. */
+  /* Above the menu backdrop, so the buttons always work. */
   position: relative;
   z-index: 22;
-  align-self: center;
   max-width: 100%;
-  gap: clamp(2px, 1.6vw, 18px);
-  padding: 10px clamp(6px, 3vw, 24px) 8px;
+  gap: clamp(4px, 1.6vw, 18px);
+  padding: 10px clamp(8px, 3vw, 24px) 8px;
   border-radius: 28px;
   background: var(--panel);
 }
@@ -791,40 +850,43 @@ footer a:hover {
   width: fit-content;
   margin: 0 auto;
 }
-.controls > div {
-  display: contents;
-}
 .controls .btn,
 .controls .btn:hover:enabled {
   flex-direction: column;
   gap: 4px;
   min-width: 52px;
+  min-height: 0;
   padding: 0;
-  border: 0;
   background: none;
-  box-shadow: none;
   color: var(--ink);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
-  white-space: nowrap;
-  transform: none;
 }
 .controls .btn svg {
+  /* Icons use this to cut their slash out of the button behind them. */
+  --disc: var(--raised);
   box-sizing: content-box;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 12px;
   border-radius: 50%;
-  background: var(--raised);
+  background: var(--disc);
+  transition: background 0.15s;
 }
 .controls .btn:hover svg {
-  background: #36493f;
+  --disc: var(--hover);
 }
 /* Like a phone, a control that is off turns white. */
 .controls .btn[data-off] svg {
-  background: #eef4f0;
-  color: #0d1512;
+  --disc: white;
+  color: #0b141a;
+}
+.controls .hang svg {
+  --disc: var(--danger);
+}
+.controls .hang:hover svg {
+  --disc: #c40030;
 }
 .view .controls {
   position: absolute;
@@ -832,20 +894,39 @@ footer a:hover {
   width: fit-content;
   margin: 0 auto;
   padding: 6px 10px;
-  background: #0d1512b3;
-}
-.view .controls span {
-  font-size: 11px;
-}
-.controls .hang svg {
-  background: var(--danger);
-}
-.controls .hang:hover svg {
-  background: #cc2b3d;
+  background: #0b141ab3;
 }
 @media (max-width: 599px) {
-  .controls .wide {
+  /* As in other phone apps, the bar spans the screen and shows only icons.
+     The rest is in More. */
+  .call {
+    --bottom: calc(76px + max(10px, env(safe-area-inset-bottom)));
+  }
+  .call > .controls {
+    inset: auto 0 max(10px, env(safe-area-inset-bottom));
+    justify-content: space-between;
+    width: min(100% - 20px, 420px);
+    padding: 10px clamp(10px, 4vw, 20px);
+    border-radius: 38px;
+  }
+  .call > .controls :is(.wide, .second) {
     display: none;
+  }
+  .call > .controls .btn,
+  .call > .controls .btn:hover:enabled {
+    min-width: 0;
+  }
+  .call > .controls .btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 339px) {
+  .call > .controls .btn svg {
+    padding: 11px;
   }
 }
 @media (min-width: 600px) {
@@ -861,25 +942,28 @@ footer a:hover {
 /* While the host waits alone, the link sits over their own video. */
 .invitation.alone {
   top: auto;
-  bottom: calc(118px + env(safe-area-inset-bottom));
+  bottom: calc(var(--bottom) + 10px);
   width: min(100% - 24px, 440px);
   box-shadow: 0 10px 40px #000a;
 }
 .invitation > .round {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 34px;
-  height: 34px;
-  background: none;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  background: var(--raised);
+}
+.invitation > .round:hover {
+  background: var(--hover);
 }
 .sheet {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(106px + env(safe-area-inset-bottom));
+  bottom: calc(var(--bottom) + 8px);
   z-index: 25;
-  width: min(94%, 400px);
+  width: min(100% - 20px, 400px);
   max-height: 60dvh;
   margin: auto;
   padding: 10px;
@@ -951,8 +1035,12 @@ footer a:hover {
   flex: 1;
   flex-direction: column;
   gap: 6px;
-  min-height: 120px;
+  min-height: 190px;
   overflow-y: auto;
+}
+.messages > :first-child {
+  /* Few messages sit at the bottom, next to where people type. */
+  margin-top: auto;
 }
 .messages p {
   align-self: start;
@@ -963,13 +1051,30 @@ footer a:hover {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
-.messages .sub {
-  align-self: center;
-  background: none;
+.blank {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+.blank svg {
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+.messages .blank strong {
+  color: var(--ink);
+  font-size: 16px;
 }
 .messages .own {
   align-self: end;
-  background: #14593a;
+  background: var(--bubble);
 }
 .messages strong {
   display: block;
@@ -983,6 +1088,8 @@ footer a:hover {
 }
 .send {
   flex: none;
+  width: 50px;
+  height: 50px;
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -1012,7 +1119,8 @@ footer a:hover {
     padding: 4px 16px;
     border-radius: 24px;
   }
-  .controls .btn svg {
+  .controls .btn svg,
+  .call > .controls .btn svg {
     padding: 8px;
   }
   .controls .btn,
@@ -1021,8 +1129,10 @@ footer a:hover {
     line-height: 13px;
   }
   .sheet {
-    bottom: 72px;
     max-height: 70dvh;
+  }
+  .messages {
+    min-height: 100px;
   }
   .self .tile {
     width: 84px;
@@ -1035,6 +1145,7 @@ footer a:hover {
   .sheet,
   .knock,
   .notice,
+  .incoming,
   .reactions p {
     animation: none;
   }

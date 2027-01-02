@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Capture } from "@/lib/media";
 
 // A still picture with the person's name, for when no camera is on.
 function card(name: string) {
@@ -29,7 +30,11 @@ function card(name: string) {
 type PipVideo = HTMLVideoElement & { autoPictureInPicture?: boolean };
 // Keeps the call in a small window while the person uses another tab or app.
 // It has its own video element, so changing the layout never closes it.
-export function usePip(track: MediaStreamTrack | undefined, name: string) {
+export function usePip(
+  track: MediaStreamTrack | undefined,
+  name: string,
+  media: Capture,
+) {
   const ref = useRef<PipVideo>(null);
   const [active, set] = useState(false);
   const supported = document.pictureInPictureEnabled;
@@ -91,6 +96,33 @@ export function usePip(track: MediaStreamTrack | undefined, name: string) {
     void video.play().catch(() => {});
     return still?.stop;
   }, [track, name]);
+  const talking = !!media.tracks.mic?.enabled;
+  const filming = !!media.tracks[media.main];
+  useEffect(() => {
+    // Puts mute and camera buttons in the small window, where supported. There
+    // is none to hang up, because that always asks first.
+    const session = navigator.mediaSession as
+      | (MediaSession & {
+          setMicrophoneActive?: (active: boolean) => void;
+          setCameraActive?: (active: boolean) => void;
+        })
+      | undefined;
+    const set = (action: string, run: (() => void) | null) => {
+      try {
+        session?.setActionHandler(action as MediaSessionAction, run);
+      } catch {
+        // Other browsers do not know this action.
+      }
+    };
+    set("togglemicrophone", () => void media.toggle("mic"));
+    set("togglecamera", () => void media.toggle(media.main));
+    session?.setMicrophoneActive?.(talking);
+    session?.setCameraActive?.(filming);
+    return () => {
+      set("togglemicrophone", null);
+      set("togglecamera", null);
+    };
+  }, [media, talking, filming]);
   const toggle = () =>
     active
       ? void document.exitPictureInPicture().catch(() => {})

@@ -72,27 +72,17 @@ export function Invite({ session: s }: { session: Session }) {
       <p className="sub">
         Up to {maxPeople - 1} people can join. You let each one in.
       </p>
+      <input
+        className="field"
+        aria-label="Call link"
+        value={invite}
+        readOnly
+        onFocus={(e) => e.target.select()}
+      />
       <div className="pair">
-        <input
-          className="field"
-          aria-label="Call link"
-          value={invite}
-          readOnly
-          onFocus={(e) => e.target.select()}
-        />
         <button className="btn" onClick={() => copy(invite, "Link copied")}>
           {notice === "Link copied" ? <Check size={18} /> : <Copy size={18} />}
           Copy link
-        </button>
-      </div>
-      <div className="pair">
-        <button
-          className="code"
-          aria-label={"Copy code " + code}
-          onClick={() => copy(code, "Code copied")}
-        >
-          Code <strong>{code}</strong>
-          {notice === "Code copied" ? <Check size={16} /> : <Copy size={16} />}
         </button>
         {typeof navigator.share === "function" && (
           <button
@@ -111,6 +101,14 @@ export function Invite({ session: s }: { session: Session }) {
           </button>
         )}
       </div>
+      <button
+        className="code"
+        aria-label={"Copy code " + code}
+        onClick={() => copy(code, "Code copied")}
+      >
+        Code <strong>{code}</strong>
+        {notice === "Code copied" ? <Check size={16} /> : <Copy size={16} />}
+      </button>
       <p
         className={notice.startsWith("Couldn") ? "problem" : "sr-only"}
         role="status"

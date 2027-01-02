@@ -1,3 +1,4 @@
+import { sides } from "./media";
 import type { Capture, Tracks } from "./media";
 import type {
   ClientMessage,
@@ -7,6 +8,7 @@ import type {
 } from "./protocol";
 import { serverMessage } from "./protocol";
 import { Peer } from "./peer";
+import { rate } from "./quality";
 import { rejoin } from "./rejoin";
 import type { Rejoin } from "./rejoin";
 export function parseInvite(value: string, manual = false) {
@@ -56,6 +58,8 @@ export class Session {
   other = "";
   started = 0;
   closes = 0;
+  // Whether the same link lets someone return after leaving.
+  readonly lasting: boolean = true;
   private reacted = 0;
   private socket?: WebSocket;
   private auth?: Extract<ClientMessage, { type: "auth" }>;
@@ -92,6 +96,22 @@ export class Session {
             ] as const,
           ]
         : [];
+  }
+
+  // What everyone's view of our cameras needs together, in kbps.
+  demand() {
+    const { tracks, quality } = this.media;
+    return this.callers.reduce(
+      (sum, [, { peer, status }]) =>
+        status === "Connected"
+          ? sides.reduce(
+              (n, side) =>
+                n + (tracks[side] ? rate(quality, peer.wanted[side]) : 0),
+              sum,
+            )
+          : sum,
+      0,
+    );
   }
 
   // One unreachable person must not hide that the rest of the call works.

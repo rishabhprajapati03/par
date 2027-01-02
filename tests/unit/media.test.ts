@@ -125,6 +125,62 @@ it("starts with one camera, adds the other, and restores quality after", async (
     vi.unstubAllGlobals();
   }
 });
+it("flips in one step, and keeps the old camera until the new one is there", async () => {
+  const { media, front, rear, get, stream } = cameraPair();
+  const states: string[] = [];
+  media.change = () =>
+    states.push(Object.keys(media.tracks).sort().join() || "none");
+  try {
+    await media.start(true);
+    states.length = 0;
+    get.mockResolvedValueOnce(stream(rear));
+    await media.toggle("rear", true);
+    expect(media.tracks).toMatchObject({ rear });
+    expect(front.stop).toHaveBeenCalledOnce();
+    expect(new Set(states)).toEqual(new Set(["front,mic", "mic,rear"]));
+
+    // This device turns out to open one camera at a time.
+    get
+      .mockRejectedValueOnce(new DOMException("Busy", "NotReadableError"))
+      .mockResolvedValue(stream(front));
+    states.length = 0;
+    await media.toggle("front", true);
+    expect(media.tracks).toMatchObject({ front });
+    expect(new Set(states)).toEqual(new Set(["mic,rear", "front,mic"]));
+    expect(media.flipping).toBe(false);
+
+    // Neither try works, so the camera that was on comes back.
+    get
+      .mockRejectedValueOnce(new DOMException("Busy", "NotReadableError"))
+      .mockRejectedValueOnce(new DOMException("Busy", "NotReadableError"))
+      .mockResolvedValue(stream(front));
+    await media.toggle("rear", true);
+    expect(media.tracks.front).toBe(front);
+    expect(media.message).toMatch(/Couldn/);
+    // The camera button turns on the camera that was used last.
+    await media.toggle("front");
+    expect(media.main).toBe("front");
+  } finally {
+    media.stop();
+    vi.unstubAllGlobals();
+  }
+});
+it("drops a flip that finishes after leaving", async () => {
+  const { media, rear, get, stream } = cameraPair();
+  try {
+    await media.start(true);
+    const late = Promise.withResolvers<MediaStream>();
+    get.mockReturnValueOnce(late.promise);
+    const flip = media.toggle("rear", true);
+    media.stop();
+    late.resolve(stream(rear));
+    await flip;
+    expect(rear.stop).toHaveBeenCalledOnce();
+    expect(media.tracks).toEqual({});
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 it("reopens only the devices that were on before a refresh", async () => {
   const { media, front, rear, mic, get, stream } = cameraPair();
   try {
